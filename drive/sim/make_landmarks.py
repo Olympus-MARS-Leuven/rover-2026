@@ -2,26 +2,28 @@
 """Make Gazebo models of ERC 2026 landmarks (rules Rev.3, p. 38-39).
 
 One model per marker ID, written to drive/sim/models/erc_landmark_<id>/:
-    model.config, model.sdf, meshes/landmark_box.obj + .mtl + face.png
+    model.config, model.sdf
+
+The marker is built from GEOMETRY, not from a picture: a white panel on each
+side of the box, with the black cells of the ArUco marker as thin black boxes
+on top of it. Gazebo always draws plain coloured boxes, so this works even
+where textures do not show up (seen in a VMware VM: the box faces stayed white).
 
 Landmark (sizes in metres, from the rules drawing):
-    box 0.25 x 0.25 x 0.32 with the SAME face on all 4 sides:
-        white A4 panel 0.210 x 0.297, number box 0.150 x 0.070,
-        5x5 ArUco marker, black square 0.150, white margin >= 0.030
+    box 0.25 x 0.25 x 0.32, the SAME marker on all 4 sides
+    white A4 panel 0.210 x 0.297 on each side
+    5x5 ArUco marker (DICT_5X5_100): black square 0.150 = 7 x 7 cells
+        (5 x 5 data cells + 1 black border cell all round), white margin 0.030
     wooden pole from the ground to the box
-    marker CENTRE 0.417 above the ground (the "417" in the drawing goes to the
-    marker centre, not to the bottom of the box) -> box bottom at ~0.300
+    marker CENTRE 0.417 above the ground -> box bottom at ~0.300
+    (the number label above the marker is left out: the detector does not use it)
 
-The box is an OBJ mesh with explicit texture coordinates, so each face shows the
-texture the right way round (a mirrored ArUco marker is not detected at all).
 The model origin is on the ground, on the pole axis: that is the point the ERC
 landmark coordinates refer to (at marker-centre height).
 
 Usage:
-    python3 make_landmarks.py                      # IDs 51 and 52
-    python3 make_landmarks.py --ids 51 52 53 54
-    python3 make_landmarks.py --mirror             # ONLY if Gazebo shows the
-                                                   # marker but it is never detected
+    python3 drive/sim/make_landmarks.py                  # IDs 51 and 52
+    python3 drive/sim/make_landmarks.py --ids 51 52 53 54
 """
 import argparse
 import os
@@ -33,126 +35,105 @@ DEFAULT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
 
 BOX_W, BOX_H = 0.25, 0.32
 PANEL_W, PANEL_H = 0.210, 0.297
-NUMBER_W, NUMBER_H = 0.150, 0.070
 MARKER = 0.150
 MARGIN = 0.030
 MARKER_CENTRE_HEIGHT = 0.417
 POLE_RADIUS = 0.02
-PX_PER_M = 2000                      # texture resolution: 500 x 640 px per face
+CELLS = 7                            # 5x5 data + 1-cell black border on each side
+CELL = MARKER / CELLS
+PANEL_T = 0.002                      # thickness of the white panel (m)
+BLACK_T = 0.002                      # thickness of the black cells, on top of the panel
 
-# height of the marker centre above the bottom of the box
-_PANEL_BOTTOM = (BOX_H - PANEL_H) / 2
+_PANEL_BOTTOM = (BOX_H - PANEL_H) / 2                    # above the box bottom
 MARKER_ABOVE_BOX_BOTTOM = _PANEL_BOTTOM + MARGIN + MARKER / 2
 BOX_BOTTOM = MARKER_CENTRE_HEIGHT - MARKER_ABOVE_BOX_BOTTOM
+BOX_Z = BOX_BOTTOM + BOX_H / 2                           # box centre above the ground
+
+UP = np.array([0.0, 0.0, 1.0])
+NORMALS = ([1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0])  # the 4 sides
 
 
-def make_marker(dictionary, marker_id, side_px):
-    if hasattr(cv2.aruco, "generateImageMarker"):            # OpenCV >= 4.7
-        return cv2.aruco.generateImageMarker(dictionary, marker_id, side_px)
-    return cv2.aruco.drawMarker(dictionary, marker_id, side_px)  # OpenCV 4.6
+def marker_cells(dictionary, marker_id):
+    """7x7 bool array, True = black. Row 0 is the TOP of the marker."""
+    px = 20
+    if hasattr(cv2.aruco, "generateImageMarker"):                  # OpenCV >= 4.7
+        img = cv2.aruco.generateImageMarker(dictionary, marker_id, CELLS * px)
+    else:                                                          # OpenCV 4.6
+        img = cv2.aruco.drawMarker(dictionary, marker_id, CELLS * px)
+    centres = img[px // 2::px, px // 2::px]
+    return centres < 128
 
 
-def make_face(dictionary, marker_id, label):
-    """One box face as a BGR image (same layout as Irina's fake_camera.py)."""
-    s = PX_PER_M
-    face = np.full((round(BOX_H * s), round(BOX_W * s), 3), (150, 155, 160), np.uint8)
-    pw, ph = round(PANEL_W * s), round(PANEL_H * s)
-    px, py = (face.shape[1] - pw) // 2, (face.shape[0] - ph) // 2
-    face[py:py + ph, px:px + pw] = 255
-    nw, nh = round(NUMBER_W * s), round(NUMBER_H * s)
-    nx, ny = px + (pw - nw) // 2, py + round(MARGIN * s) // 2
-    cv2.rectangle(face, (nx, ny), (nx + nw, ny + nh), (0, 0, 0), 4)
-    (tw, th), _ = cv2.getTextSize(str(label), cv2.FONT_HERSHEY_SIMPLEX, 3, 8)
-    cv2.putText(face, str(label), (nx + (nw - tw) // 2, ny + (nh + th) // 2),
-                cv2.FONT_HERSHEY_SIMPLEX, 3, (0, 0, 0), 8)
-    m = round(MARKER * s)
-    mx = px + (pw - m) // 2
-    my = py + ph - round(MARGIN * s) - m                  # 30 mm above the panel bottom
-    face[my:my + m, mx:mx + m] = cv2.cvtColor(make_marker(dictionary, marker_id, m),
-                                              cv2.COLOR_GRAY2BGR)
-    return face
+def black_runs(cells):
+    """(row, first_col, last_col) for each horizontal run of black cells."""
+    runs = []
+    for r in range(CELLS):
+        c = 0
+        while c < CELLS:
+            if cells[r, c]:
+                c0 = c
+                while c + 1 < CELLS and cells[r, c + 1]:
+                    c += 1
+                runs.append((r, c0, c))
+            c += 1
+    return runs
 
 
-def box_obj(mirror=False):
-    """OBJ text: box centred on its own origin, 4 textured sides, plain top/bottom.
+def slabs(cells):
+    """All flat boxes of one landmark: list of (kind, centre xyz, size xyz).
 
-    For each side, seen from outside: texture u goes to the viewer's right,
-    v goes up (OBJ convention: v = 0 is the BOTTOM row of the image).
+    For each side, seen from outside: `right` is the viewer's right and UP is up,
+    so the marker is the right way round (not mirrored) on every side.
     """
-    w, h = BOX_W / 2, BOX_H / 2
-    up = np.array([0.0, 0.0, 1.0])
-    v_lines, f_lines = [], []
-    vt_lines = ["vt 0 0", "vt 1 0", "vt 1 1", "vt 0 1"]
-    if mirror:
-        vt_lines = ["vt 1 0", "vt 0 0", "vt 0 1", "vt 1 1"]
-    vt_lines.append("vt 0.01 0.01")      # 5: a point in the plain grey border, for top and bottom
-    n_v = 0
-    f_lines.append("usemtl face")
-    for normal in ([1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0]):
+    out = []
+    for normal in NORMALS:
         n = np.array(normal, float)
-        right = np.cross(up, n)                          # viewer's right, looking at the face
-        c = n * w
-        corners = [c - right * w - up * h, c + right * w - up * h,
-                   c + right * w + up * h, c - right * w + up * h]
-        for p in corners:
-            v_lines.append("v {:.6f} {:.6f} {:.6f}".format(*p))
-        f_lines.append(f"f {n_v + 1}/1 {n_v + 2}/2 {n_v + 3}/3 {n_v + 4}/4")
-        n_v += 4
-    f_lines.append("usemtl body")
-    for z, order in ((h, (0, 1, 2, 3)), (-h, (3, 2, 1, 0))):       # top, bottom
-        quad = [(-w, -w), (w, -w), (w, w), (-w, w)]
-        for k in order:
-            v_lines.append(f"v {quad[k][0]:.6f} {quad[k][1]:.6f} {z:.6f}")
-        f_lines.append(f"f {n_v + 1}/5 {n_v + 2}/5 {n_v + 3}/5 {n_v + 4}/5")   # plain grey
-        n_v += 4
-    return ("# ERC 2026 landmark box, generated by make_landmarks.py\n"
-            "mtllib landmark_box.mtl\n" + "\n".join(v_lines + vt_lines + f_lines) + "\n")
+        right = np.cross(UP, n)
+        # white panel, centred on the side
+        c = n * (BOX_W / 2 + PANEL_T / 2) + UP * BOX_Z
+        size = np.abs(right) * PANEL_W + UP * PANEL_H + np.abs(n) * PANEL_T
+        out.append(("white", c, size))
+        # black cells, merged into horizontal runs
+        for r, c0, c1 in black_runs(cells):
+            along = ((c0 + c1) / 2 - (CELLS - 1) / 2) * CELL           # + = viewer's right
+            height = MARKER_CENTRE_HEIGHT + ((CELLS - 1) / 2 - r) * CELL
+            c = n * (BOX_W / 2 + PANEL_T + BLACK_T / 2) + right * along + UP * height
+            size = np.abs(right) * (c1 - c0 + 1) * CELL + UP * CELL + np.abs(n) * BLACK_T
+            out.append(("black", c, size))
+    return out
 
 
-MTL = """# generated by make_landmarks.py
-newmtl face
-Ka 1 1 1
-Kd 1 1 1
-Ks 0 0 0
-map_Kd face.png
-
-newmtl body
-Ka 0.6 0.6 0.62
-Kd 0.6 0.6 0.62
-Ks 0 0 0
-"""
+MATERIALS = {
+    "white": "<ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse><specular>0 0 0 1</specular>",
+    "black": "<ambient>0 0 0 1</ambient><diffuse>0.02 0.02 0.02 1</diffuse><specular>0 0 0 1</specular>",
+}
 
 
-def model_sdf(name):
-    box_z = BOX_BOTTOM + BOX_H / 2
+def model_sdf(name, cells):
     pole_len = BOX_BOTTOM
+    visuals = []
+    for i, (kind, c, s) in enumerate(slabs(cells)):
+        visuals.append(
+            f'      <visual name="{kind}_{i}">\n'
+            f'        <pose>{c[0]:.5f} {c[1]:.5f} {c[2]:.5f} 0 0 0</pose>\n'
+            f'        <geometry><box><size>{s[0]:.5f} {s[1]:.5f} {s[2]:.5f}</size></box></geometry>\n'
+            f'        <material>{MATERIALS[kind]}</material>\n'
+            f'      </visual>')
     return f"""<?xml version="1.0"?>
 <!-- ERC 2026 landmark, generated by make_landmarks.py. Origin: ground, pole axis.
+     Marker made of black boxes on white panels (no textures).
      Marker centre {MARKER_CENTRE_HEIGHT:.3f} m above the ground, box bottom {BOX_BOTTOM:.3f} m. -->
 <sdf version="1.9">
   <model name="{name}">
     <static>true</static>
     <link name="link">
       <visual name="box">
-        <pose>0 0 {box_z:.4f} 0 0 0</pose>
-        <geometry><mesh><uri>model://{name}/meshes/landmark_box.obj</uri></mesh></geometry>
-        <!-- texture set here: Gazebo (Harmonic, ogre2) may ignore the OBJ's .mtl texture
-             and show plain white faces -->
-        <material>
-          <ambient>1 1 1 1</ambient>
-          <diffuse>1 1 1 1</diffuse>
-          <specular>0 0 0 1</specular>
-          <pbr>
-            <metal>
-              <albedo_map>model://{name}/meshes/face.png</albedo_map>
-              <metalness>0.0</metalness>
-              <roughness>1.0</roughness>
-            </metal>
-          </pbr>
-        </material>
+        <pose>0 0 {BOX_Z:.4f} 0 0 0</pose>
+        <geometry><box><size>{BOX_W} {BOX_W} {BOX_H}</size></box></geometry>
+        <material><ambient>0.55 0.55 0.58 1</ambient><diffuse>0.6 0.6 0.62 1</diffuse></material>
       </visual>
       <collision name="box">
-        <pose>0 0 {box_z:.4f} 0 0 0</pose>
+        <pose>0 0 {BOX_Z:.4f} 0 0 0</pose>
         <geometry><box><size>{BOX_W} {BOX_W} {BOX_H}</size></box></geometry>
       </collision>
       <visual name="pole">
@@ -164,6 +145,7 @@ def model_sdf(name):
         <pose>0 0 {pole_len / 2:.4f} 0 0 0</pose>
         <geometry><cylinder><radius>{POLE_RADIUS}</radius><length>{pole_len:.4f}</length></cylinder></geometry>
       </collision>
+{chr(10).join(visuals)}
     </link>
   </model>
 </sdf>
@@ -174,24 +156,25 @@ def model_config(name, marker_id):
     return f"""<?xml version="1.0"?>
 <model>
   <name>{name}</name>
-  <version>1.0</version>
+  <version>2.0</version>
   <sdf version="1.9">model.sdf</sdf>
-  <description>ERC 2026 landmark with 5x5 ArUco marker ID {marker_id} (DICT_5X5_100), 150 mm.</description>
+  <description>ERC 2026 landmark with 5x5 ArUco marker ID {marker_id} (DICT_5X5_100), 150 mm, built from boxes.</description>
 </model>
 """
 
 
-def write_model(out_dir, marker_id, label, dictionary, mirror=False):
+def write_model(out_dir, marker_id, dictionary):
     name = f"erc_landmark_{marker_id}"
     d = os.path.join(out_dir, name)
-    os.makedirs(os.path.join(d, "meshes"), exist_ok=True)
-    cv2.imwrite(os.path.join(d, "meshes", "face.png"), make_face(dictionary, marker_id, label))
-    with open(os.path.join(d, "meshes", "landmark_box.obj"), "w") as f:
-        f.write(box_obj(mirror))
-    with open(os.path.join(d, "meshes", "landmark_box.mtl"), "w") as f:
-        f.write(MTL)
+    os.makedirs(d, exist_ok=True)
+    old_meshes = os.path.join(d, "meshes")              # from the texture version: no longer used
+    if os.path.isdir(old_meshes):
+        for f in os.listdir(old_meshes):
+            os.remove(os.path.join(old_meshes, f))
+        os.rmdir(old_meshes)
+    cells = marker_cells(dictionary, marker_id)
     with open(os.path.join(d, "model.sdf"), "w") as f:
-        f.write(model_sdf(name))
+        f.write(model_sdf(name, cells))
     with open(os.path.join(d, "model.config"), "w") as f:
         f.write(model_config(name, marker_id))
     return d
@@ -201,16 +184,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ids", type=int, nargs="+", default=[51, 52])
     ap.add_argument("--out", default=DEFAULT_OUT)
-    ap.add_argument("--mirror", action="store_true",
-                    help="flip the texture left-right (only if Gazebo shows it mirrored)")
     a = ap.parse_args()
     dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_5X5_100)
     for marker_id in a.ids:
         if not 0 <= marker_id < 100:
             raise SystemExit(f"ID {marker_id} is not in DICT_5X5_100 (0..99)")
-        label = marker_id - 50 if marker_id > 50 else marker_id   # 51 -> landmark "1"
-        d = write_model(a.out, marker_id, label, dictionary, a.mirror)
-        print(f"wrote {d}")
+        print(f"wrote {write_model(a.out, marker_id, dictionary)}")
     print(f"marker centre {MARKER_CENTRE_HEIGHT:.3f} m above ground, box bottom {BOX_BOTTOM:.3f} m")
 
 
