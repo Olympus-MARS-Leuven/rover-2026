@@ -1,9 +1,13 @@
 """One command: Gazebo with ERC landmarks + the Olympus rover WITH A CAMERA + the bridge
-+ follow_marker (drives the rover to the target marker).
++ Irina's follow_marker (drives the rover to the target marker).
 
-Based on rover_sim.launch.py;
-Added: camera (sim_tools/add_camera.py, PLACEHOLDER
+Based on Tanya's rover_sim.launch.py (same rover, same paths, same steering node);
+her files are not changed. Added: camera (sim_tools/add_camera.py, PLACEHOLDER
 position), landmark world, camera + clock bridge, follow_marker.
+
+Lives in the repo next to Tanya's files: rover-2026/drive/sim/marker_sim.launch.py
+Her rover model is still read from where her make_rover_sim_urdf.py writes it:
+~/olympus_ws/sim_models/rover_sim/urdf/rover_sim.urdf
 
 Run (from the rover-2026 folder):
        export ROS_DOMAIN_ID=7          # NOT 42 when the real Robotone may be on
@@ -14,6 +18,7 @@ Optional:
   target_id:=52              which marker to drive to (-1 = nearest of any ID)
   stop_at:=1.0               m, stop distance
   follow:=false              everything except follow_marker (run it by hand)
+  gui:=false                 no Gazebo window (lighter in a VM; watch with rqt_image_view)
   cmd_topic:=/model/rover/cmd_vel   where /cmd_vel_goal goes (later: Sajed's avoider)
   x:=0 y:=0 yaw:=0           rover start pose (yaw in rad, + = left)
   cam_x:=0.25 cam_z:=0.40 cam_pitch:=0.0   PLACEHOLDER camera mounting (m, rad, + = down)
@@ -59,6 +64,17 @@ def launch_setup(context):
         raise RuntimeError(f"rover model not found: {arg('urdf')}. Run Tanya's "
                            "drive/sim/make_rover_sim_urdf.py first (it writes it there).")
 
+    # which landmark models Gazebo will load (drive/sim/models is searched first)
+    for lm in ("erc_landmark_51", "erc_landmark_52"):
+        sdf = os.path.join(LANDMARKS, lm, "model.sdf")
+        if not os.path.exists(sdf):
+            actions.append(LogInfo(msg=f"WARNING: {sdf} missing. Run: python3 {SIM}/make_landmarks.py"))
+        elif '<visual name="black' not in open(sdf).read():
+            actions.append(LogInfo(msg=f"WARNING: {sdf} is the OLD picture version (white boxes in a VM). "
+                                       f"Run: python3 {SIM}/make_landmarks.py"))
+        else:
+            actions.append(LogInfo(msg=f"landmark model OK (marker made of blocks): {sdf}"))
+
     # camera added to a COPY of Tanya's URDF (position is a PLACEHOLDER until measured)
     urdf = add_camera(arg("urdf"), CAMERA_URDF, x=float(arg("cam_x")), y=float(arg("cam_y")),
                       z=float(arg("cam_z")), pitch=float(arg("cam_pitch")))
@@ -75,7 +91,9 @@ def launch_setup(context):
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([FindPackageShare("ros_gz_sim"), "launch", "gz_sim.launch.py"])),
-        launch_arguments={"gz_args": f"-r {arg('world')}"}.items())
+        # -s = server only: no Gazebo window (camera, physics and the bridge still run)
+        launch_arguments={"gz_args": f"-r {arg('world')}" +
+                          ("" if arg("gui").lower() == "true" else " -s")}.items())
 
     spawn = Node(
         package="ros_gz_sim", executable="create", output="screen",
@@ -84,15 +102,22 @@ def launch_setup(context):
 
     bridge = Node(
         package="ros_gz_bridge", executable="parameter_bridge", output="screen",
+        name="rover_bridge",
         arguments=["/model/rover/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist",           # Tanya's
                    "/model/rover/odometry@nav_msgs/msg/Odometry[gz.msgs.Odometry",          # Tanya's
-                   "/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",                 # new
-                   "/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo",     # new
                    "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"] + steer_args)            # new
+    # the camera has its OWN bridge, so it can be stopped alone to test that
+    # follow_marker stops the rover when images stop:  pkill -f camera_bridge
+    # (the clock and the drive command keep going through rover_bridge)
+    camera_bridge = Node(
+        package="ros_gz_bridge", executable="parameter_bridge", output="screen",
+        name="camera_bridge",
+        arguments=["/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",                 # new
+                   "/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo"])    # new
 
     actions += [gazebo,
                 TimerAction(period=5.0, actions=[spawn]),      # give Gazebo a few seconds to start first
-                TimerAction(period=6.0, actions=[bridge] + steer_actions)]
+                TimerAction(period=6.0, actions=[bridge, camera_bridge] + steer_actions)]
 
     if arg("follow").lower() == "true":
         follow = ExecuteProcess(
@@ -124,12 +149,15 @@ def generate_launch_description():
         DeclareLaunchArgument("cam_z", default_value="0.40", description="PLACEHOLDER, m up"),
         DeclareLaunchArgument("cam_pitch", default_value="0.0", description="PLACEHOLDER, rad, + = down"),
         DeclareLaunchArgument("follow", default_value="true"),
+        DeclareLaunchArgument("gui", default_value="true",
+                              description="false = no Gazebo window (lighter; watch with rqt_image_view)"),
         DeclareLaunchArgument("target_id", default_value="51"),
         DeclareLaunchArgument("stop_at", default_value="1.0"),
         DeclareLaunchArgument("cmd_topic", default_value="/model/rover/cmd_vel",
                               description="where /cmd_vel_goal is sent (Tanya's rover for now)"),
-        # finds package://rover_sim/meshes/... (Tanya) and model://erc_landmark_* (drive/sim/models)
+        # finds model://erc_landmark_* (drive/sim/models, FIRST so an old copy elsewhere
+        # is never used instead) and package://rover_sim/meshes/... (Tanya)
         SetEnvironmentVariable("GZ_SIM_RESOURCE_PATH",
-                               MODELS + ":" + LANDMARKS + (":" + old if old else "")),
+                               LANDMARKS + ":" + MODELS + (":" + old if old else "")),
         OpaqueFunction(function=launch_setup),
     ])
