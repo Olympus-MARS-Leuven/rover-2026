@@ -1,0 +1,27 @@
+obstacle_avoider:
+  ros__parameters:
+    cruise_speed: 0.15
+    max_linear: 0.25
+    max_angular: 0.8
+    turn_speed: 0.5
+    stop_distance: 0.45
+    slow_distance: 0.9
+    clear_distance: 0.7
+    robot_half_width: 0.16
+    robot_half_length: 0.2
+    margin: 0.05
+    scan_timeout: 0.5
+    goal_timeout: 0.5
+    stop_pause: 0.5
+    max_turn_time: 10.0
+    kp: 0.32
+    ki: 0.01
+    kd: 0.04
+    integral_limit: 0.5
+    pid_reference: 0.35
+    min_valid_fraction: 0.8
+    side_view: 1.5
+    enabled: false
+    stamped: true
+    rate: 20.0
+    base_frame: base_link

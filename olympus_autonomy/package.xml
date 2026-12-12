@@ -1,0 +1,12 @@
+<package format="3">
+  <name>olympus_autonomy</name><version>0.1.0</version>
+  <description>Robotone reactive lidar avoidance and standalone simulation.</description>
+  <maintainer email="maintainer@example.org">Olympus autonomy package maintainer</maintainer>
+  <license>Unspecified</license><buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend><exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend><exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend><exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>launch_ros</exec_depend><exec_depend>ament_index_python</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>
