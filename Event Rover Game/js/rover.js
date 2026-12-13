@@ -18,13 +18,48 @@ const Rover = (() => {
     crabbing: false,
     terrain: 'ground',
     odo: 0,          // distance travelled, animates the treads
-    speedFactor: 1,  // external slow-down (battery, later)
+    speedFactor: 1,  // battery low power mode slow-down
+    battery: 100,    // %
+    integrity: 100,  // % (damage from rocks and craters)
+    damaged: false,  // limping below DAMAGED_BELOW
+    lowPower: false,
+    charging: false,
+    pad: null,       // solar pad the rover stands on
   };
 
   function reset(spawn) {
     s.x = spawn.x; s.y = spawn.y; s.heading = spawn.heading;
     s.v = 0; s.vx = 0; s.vy = 0; s.af = 0; s.ar = 0;
     s.crabbing = false; s.terrain = 'ground'; s.odo = 0; s.speedFactor = 1;
+    s.battery = CONFIG.BATTERY.START; s.integrity = 100; s.damaged = false; s.lowPower = false; s.charging = false; s.pad = null;
+  }
+
+  // ---------- battery (BMS-like) ----------
+  function padUnder() {
+    return World.data.pads.find((p) =>
+      Math.abs(s.x - p.x) < p.w / 2 + 10 && Math.abs(s.y - p.y) < p.h / 2 + 10) || null;
+  }
+
+  function updateBattery(dt, armMoving) {
+    const B = CONFIG.BATTERY;
+    s.pad = padUnder();
+    s.charging = !!s.pad && Math.abs(s.v) < B.CHARGE_MAX_SPEED && s.battery < 100;
+    if (s.charging) {
+      s.battery = Math.min(100, s.battery + B.CHARGE_RATE * dt);
+    } else {
+      const drain = B.DRAIN_IDLE + B.DRAIN_DRIVE * Math.min(1, Math.abs(s.v) / R.MAX_SPEED) +
+        (armMoving ? B.DRAIN_ARM : 0);
+      s.battery = Math.max(0, s.battery - drain * dt);
+    }
+    if (s.battery <= 0) s.lowPower = true;
+    else if (s.battery >= B.LOW_POWER_EXIT) s.lowPower = false;
+    s.damaged = s.integrity < R.DAMAGED_BELOW;
+    s.speedFactor = (s.lowPower ? B.LOW_POWER_FACTOR : 1) * (s.damaged ? R.DAMAGED_SPEED : 1);
+  }
+
+  function voltage() {
+    const B = CONFIG.BATTERY;
+    return B.V_EMPTY + (B.V_FULL - B.V_EMPTY) * s.battery / 100;
   }
 
   function approach(cur, target, maxDelta) {
@@ -52,9 +87,19 @@ const Rover = (() => {
     return { tf: delta, tr: -delta, speed, crab: false };
   }
 
-  // hooks: { holding, shake(amount) }
+  function damage(amount, hooks) {
+    if (amount < 0.5) return;
+    s.integrity = Math.max(0, s.integrity - amount);
+    if (hooks.damage) hooks.damage(amount);
+  }
+
+  // hooks: { holding, shake(amount), bump?(k, x, y), damage?(amount) }
   function update(dt, c, hooks) {
+    const prevTerrain = s.terrain;
     s.terrain = World.terrainAt(s.x, s.y);
+    if (s.terrain === 'crater' && prevTerrain !== 'crater') {
+      damage(R.CRATER_DAMAGE * Math.min(1, Math.abs(s.v) / R.MAX_SPEED), hooks);
+    }
     let maxSpeed = R.MAX_SPEED * s.speedFactor;
     if (s.terrain === 'sand') maxSpeed *= R.SAND_FACTOR;
     if (s.terrain === 'crater') maxSpeed *= R.CRATER_FACTOR;
@@ -103,7 +148,7 @@ const Rover = (() => {
     const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
     let bumped = 0;
     for (const off of [R.COLLIDE_OFFSET, -R.COLLIDE_OFFSET]) {
-      for (const o of World.data.solids) {
+      for (const o of World.data.allSolids) {
         const cx = s.x + fx * off, cy = s.y + fy * off;
         const dx = cx - o.x, dy = cy - o.y;
         const minD = o.r + R.COLLIDE_RADIUS;
@@ -129,8 +174,12 @@ const Rover = (() => {
     }
 
     if (bumped > 0) {
+      const k = Math.min(1, bumped / R.MAX_SPEED + 0.3);
+      const dir = s.v >= 0 ? 1 : -1;
       s.v = -s.v * R.BOUNCE;
-      hooks.shake(R.BUMP_SHAKE * Math.min(1, bumped / R.MAX_SPEED + 0.3));
+      hooks.shake(R.BUMP_SHAKE * k);
+      damage(R.BUMP_DAMAGE * Math.min(1, bumped / R.MAX_SPEED), hooks);
+      if (hooks.bump) hooks.bump(k, s.x + fx * 60 * dir, s.y + fy * 60 * dir);
     }
   }
 
@@ -230,5 +279,5 @@ const Rover = (() => {
     ctx.restore();
   }
 
-  return { state: s, reset, update, draw, armMount };
+  return { state: s, reset, update, updateBattery, voltage, draw, armMount };
 })();

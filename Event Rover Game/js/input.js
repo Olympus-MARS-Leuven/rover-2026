@@ -201,8 +201,10 @@ const Input = (() => {
       controls.rawButtons = [];
     }
 
-    controls.leftX = lx; controls.leftY = ly;
-    controls.rightX = rx; controls.rightY = ry;
+    // Raw sticks (keyboard folded in)
+    controls.leftX = clamp1(lx + (key('KeyD') - key('KeyA'))); controls.leftY = ly;
+    controls.rightX = clamp1(rx + (key('ArrowRight') - key('ArrowLeft')));
+    controls.rightY = clamp1(ry + (key('ArrowDown') - key('ArrowUp')));
     controls.l2 = l2; controls.r2 = r2;
 
     // Combine gamepad and keyboard

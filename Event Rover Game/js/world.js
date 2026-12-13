@@ -13,6 +13,8 @@ const World = (() => {
     sand: [],        // circles { x, y, r }
     pads: [],        // solar pads { x, y, w, h }
     solids: [],      // collision circles { x, y, r } (rocks + lander)
+    extraSolids: [], // temporary mission obstacles (e.g. the repair panel)
+    allSolids: [],   // solids + extraSolids (what the rover collides with)
     lander: null,
     zone: null,      // drop zone next to the lander
     spawn: null,     // rover start { x, y, heading }
@@ -71,6 +73,7 @@ const World = (() => {
     if (!inBounds(x, y, 140 + clear)) return false;
     if (nearBase(x, y, clear) || nearPad(x, y, clear)) return false;
     if (data.rocks.some((r) => dist(x, y, r.x, r.y) < r.r + clear)) return false;
+    if (data.extraSolids.some((r) => dist(x, y, r.x, r.y) < r.r + clear)) return false;
     if (data.craters.some((c) => dist(x, y, c.x, c.y) < c.r + clear)) return false;
     return true;
   }
@@ -379,8 +382,14 @@ const World = (() => {
     placeRocks();
     data.solids = data.rocks.map((r) => ({ x: r.x, y: r.y, r: r.cr }))
       .concat([{ x: data.lander.x, y: data.lander.y, r: data.lander.r }]);
+    setExtraSolids([]);
     bake();
     bakeMinimap();
+  }
+
+  function setExtraSolids(list) {
+    data.extraSolids = list;
+    data.allSolids = data.solids.concat(list);
   }
 
   // 'crater' | 'sand' | 'ground'
@@ -406,7 +415,11 @@ const World = (() => {
       if (avoid.some((p) => dist(x, y, p.x, p.y) < p.minDist)) continue;
       return { x, y };
     }
-    // Fallback: anywhere free
+    // Fallback: anywhere free, still keeping the distances to the other things
+    for (let tries = 0; tries < 3000; tries++) {
+      const x = 200 + Math.random() * (W - 400), y = 200 + Math.random() * (H - 400);
+      if (isFree(x, y, clear) && !avoid.some((p) => dist(x, y, p.x, p.y) < p.minDist)) return { x, y };
+    }
     for (let tries = 0; tries < 2000; tries++) {
       const x = 200 + Math.random() * (W - 400), y = 200 + Math.random() * (H - 400);
       if (isFree(x, y, clear)) return { x, y };
@@ -428,8 +441,32 @@ const World = (() => {
     return x + r > view.x && x - r < view.x + view.w && y + r > view.y && y - r < view.y + view.h;
   }
 
-  function drawPad(ctx, p, time) {
+  // Lightning bolt "charge here" sign, centred on (x, y), h = height
+  function drawBolt(ctx, x, y, h, fill = '#FFD23F', outline = '#1A1A1A') {
+    const k = h / 100;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    ctx.beginPath();
+    ctx.moveTo(12, -50); ctx.lineTo(-30, 8); ctx.lineTo(-4, 8); ctx.lineTo(-14, 50);
+    ctx.lineTo(30, -10); ctx.lineTo(4, -10); ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = outline;
+    ctx.stroke();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPad(ctx, p, time, active) {
     const x = p.x - p.w / 2, y = p.y - p.h / 2;
+    if (active) {
+      const glow = 0.35 + 0.25 * Math.sin(time * 6);
+      ctx.fillStyle = `rgba(60,217,122,${glow})`;
+      Render.roundRect(x - 16, y - 16, p.w + 32, p.h + 32, 16);
+      ctx.fill();
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(x + 10, y + 12, p.w, p.h);
     Render.roundRect(x, y, p.w, p.h, 6);
@@ -458,6 +495,11 @@ const World = (() => {
     ctx.moveTo(gx, y); ctx.lineTo(gx + 40, y); ctx.lineTo(gx - 20, y + p.h); ctx.lineTo(gx - 60, y + p.h);
     ctx.fill();
     ctx.restore();
+    // Power sign: pulses, bigger while charging
+    const pulse = active ? 1.15 + 0.1 * Math.sin(time * 10) : 1 + 0.06 * Math.sin(time * 3);
+    ctx.globalAlpha = 0.92;
+    drawBolt(ctx, p.x, p.y, 72 * pulse, active ? COL.good : '#FFD23F');
+    ctx.globalAlpha = 1;
   }
 
   function drawZone(ctx, z, time) {
@@ -535,14 +577,15 @@ const World = (() => {
   }
 
   // Lander, drop zone and solar pads (drawn live, under the rover).
-  function renderObjects(ctx, view, time) {
-    for (const p of data.pads) if (visible(view, p.x, p.y, 120)) drawPad(ctx, p, time);
+  function renderObjects(ctx, view, time, activePad) {
+    for (const p of data.pads) if (visible(view, p.x, p.y, 120)) drawPad(ctx, p, time, p === activePad);
     if (visible(view, data.zone.x, data.zone.y, data.zone.r)) drawZone(ctx, data.zone, time);
     if (visible(view, data.lander.x, data.lander.y, 110)) drawLander(ctx, data.lander, time);
   }
 
   return {
-    W, H, data, generate, terrainAt, isFree, randomSpot, renderGround, renderObjects,
+    W, H, data, generate, terrainAt, isFree, randomSpot, renderGround, renderObjects, setExtraSolids,
     get minimap() { return minimap; },
+    drawBolt,
   };
 })();

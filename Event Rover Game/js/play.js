@@ -12,10 +12,21 @@ const Play = (() => {
   let pauseReason = '';      // 'menu' | 'disconnected'
   let pauseIndex = 0;
   let stillThere = false;
+  let beepTimer = 0;         // low battery beeps
+  let wasCharging = false;
+  let lastSecond = 0;        // for the last-10-seconds ticks
+  let lastSweep = 0;         // lidar sweep tick
 
   const hooks = {
     holding: false,
     shake: (a) => Camera.addShake(a),
+    bump: (k, x, y) => {
+      Sound.play('bump', k);
+      Effects.burst(x, y, 'debris', ['#8A7A70', '#5E4E44', '#B0A090'], 8 + Math.round(k * 8));
+    },
+    damage: (amount) => {
+      if (amount >= 1) Hud.popup(`-${Math.round(amount)}%`, Rover.state.x, Rover.state.y - 90, C.bad);
+    },
   };
 
   // Build a fresh world and reset everything. Called at the start of the countdown
@@ -23,10 +34,13 @@ const Play = (() => {
   function prepare() {
     World.generate((Math.random() * 0x7fffffff) | 0);
     Rover.reset(World.data.spawn);
+    if (Settings.hard) Rover.state.battery = CONFIG.BATTERY.START_HARD;
     Arm.reset();
     Hud.reset();
+    Effects.reset();
     Missions.start();
     Arm.update(0, { armX: 0, armY: 0 }, Rover.state, Missions.items());
+    Lidar.set(false);           // hard mode: the map is visible during the countdown
     Camera.snap(Rover.state);
     prepared = true;
   }
@@ -38,20 +52,47 @@ const Play = (() => {
     ending = 0;
     paused = false;
     stillThere = false;
+    beepTimer = 0;
+    wasCharging = false;
+    lastSecond = Math.ceil(timeLeft);
     game.score = 0;
+    Sound.play('go');
+    if (Settings.hard) {
+      // Lights out: one lidar sweep turns the world dark
+      Lidar.startWipe(CONFIG.LIDAR.WIPE_DURATION);
+      Sound.play('lightsOut');
+    }
+  }
+
+  // Score: mission points + time bonus (all missions done) + integrity bonus, × hard multiplier
+  function timeBonus() {
+    return Missions.allDone ? Math.round(timeLeft) * CONFIG.TIME_BONUS_PER_SECOND : 0;
   }
 
   function finish(game) {
     const completed = Missions.state.completed.slice();
     const points = Missions.points;
-    const multiplier = Settings.expert ? CONFIG.EXPERT_MULTIPLIER : 1;
+    const integrity = Math.round(Rover.state.integrity);
+    const integrityBonus = Math.round(CONFIG.ROVER.INTEGRITY_BONUS * completed.length * integrity / 100);
+    const tBonus = timeBonus();
+    const multiplier = Settings.hard ? CONFIG.HARD_MULTIPLIER : 1;
     game.lastRun = {
       completed,
       points,
-      expert: Settings.expert,
+      allDone: Missions.allDone,
+      missionCount: Missions.state.total,
+      timeLeft: Math.round(timeLeft),
+      timeBonus: tBonus,
+      integrity,
+      integrityBonus,
+      hard: Settings.hard,
       multiplier,
-      total: Math.round(points * multiplier),
+      total: Math.round((points + tBonus + integrityBonus) * multiplier),
     };
+    game.lastRun.qualifies = Leaderboard.qualifies(game.lastRun.total);
+    game.lastRun.newBest = Leaderboard.isBest(game.lastRun.total);
+    Lidar.set(false);
+    Sound.setEngine(0, false);
     game.score = game.lastRun.total;
     game.setState('RESULTS');
   }
@@ -61,7 +102,15 @@ const Play = (() => {
     pauseReason = 'disconnected';
   }
 
+  // Engine hum: on only while actually driving (not paused / ending / "Still there?")
+  let engineLevel = -1;
   function update(game, dt) {
+    engineLevel = -1;
+    step(game, dt);
+    if (game.state === 'PLAYING') Sound.setEngine(Math.max(0, engineLevel), engineLevel >= 0);
+  }
+
+  function step(game, dt) {
     const c = Input.controls;
     const p = c.pressed;
 
@@ -76,9 +125,10 @@ const Play = (() => {
         if (p.confirm || p.pause) paused = false;
         return;
       }
-      if (p.up || p.down) pauseIndex = 1 - pauseIndex;
+      if (p.up || p.down) { pauseIndex = 1 - pauseIndex; Sound.play('click'); }
       if (p.pause) { paused = false; return; }
       if (p.confirm) {
+        Sound.play('select');
         if (PAUSE_MENU[pauseIndex] === 'resume') paused = false;
         else finish(game);
       }
@@ -88,6 +138,7 @@ const Play = (() => {
     if (ending > 0) {
       ending -= dt;
       Hud.update(dt);
+      Effects.update(dt);
       Camera.update(dt, Rover.state);
       if (ending <= 0) finish(game);
       return;
@@ -100,21 +151,82 @@ const Play = (() => {
       timeLeft = 0;
       ending = CONFIG.END_BANNER_DURATION;
       Hud.banner(t('timeUp'), '', CONFIG.END_BANNER_DURATION);
+      Sound.play('timeUp');
       return;
     }
-
-    hooks.holding = !!Arm.state.held;
-    Rover.update(dt, c, hooks);
-    Arm.update(dt, c, Rover.state, Missions.items());
-    if (p.confirm) Arm.action();
-    Missions.update(dt);
-    Hud.update(dt);
-    Camera.update(dt, Rover.state);
-    game.score = Missions.points;
+    const sec = Math.ceil(timeLeft);
+    if (sec !== lastSecond) { lastSecond = sec; if (sec <= 10) Sound.play('timeTick'); }
 
     const r = Rover.state;
+    hooks.holding = !!Arm.state.held;
+    Rover.update(dt, c, hooks);
+    Arm.update(dt, c, r, Missions.items(), Missions.pressableAt);
+    if (p.confirm) Sound.play(Arm.action());
+    Rover.updateBattery(dt, Arm.state.moving);
+    Missions.update(dt);
+
+    // All missions done: the turn ends early with a time bonus
+    if (Missions.allDone) {
+      ending = CONFIG.END_BANNER_DURATION + 1;
+      Hud.banner(t('allDone'), `${t('timeBonus')} +${timeBonus()}`, ending);
+      Sound.play('highScore');
+      return;
+    }
+    Lidar.update(dt);
+    Hud.update(dt);
+    Effects.roverTrail(r, dt);
+    Effects.update(dt);
+    Camera.update(dt, r);
+    game.score = Missions.points;
+
+    // Sounds that follow the state
+    engineLevel = Math.abs(r.v) / CONFIG.ROVER.MAX_SPEED;
+    if (r.charging && !wasCharging) Sound.play('charge');
+    wasCharging = r.charging;
+    beepTimer -= dt;
+    if (r.battery < CONFIG.BATTERY.LOW && !r.charging && beepTimer <= 0) {
+      Sound.play('lowBattery');
+      beepTimer = CONFIG.LOW_BATTERY_BEEP_EVERY;
+    }
+    if (Lidar.on && Lidar.sweep < lastSweep) Sound.play('lidarTick');
+    lastSweep = Lidar.sweep;
+
     game.debugInfo = `rover x${r.x.toFixed(0)} y${r.y.toFixed(0)} v${r.v.toFixed(0)} ` +
-      `wheels ${(r.af * 57.3).toFixed(0)}/${(r.ar * 57.3).toFixed(0)}deg ${r.terrain}${r.crabbing ? ' CRAB' : ''}`;
+      `wheels ${(r.af * 57.3).toFixed(0)}/${(r.ar * 57.3).toFixed(0)}deg ${r.terrain}${r.crabbing ? ' CRAB' : ''} ` +
+      `bat ${r.battery.toFixed(1)}% int ${r.integrity.toFixed(0)}% ${Missions.current ? Missions.current.key : 'done'}` +
+      `${Settings.hard ? ' HARD' : ''} audio ${Sound.running ? 'on' : 'locked'}`;
+  }
+
+  // Hard mode: in the dark, mission objects fade in near the rover; solar pads and the
+  // drop zone stay faintly visible as beacons.
+  function renderHardReveal(ctx, time) {
+    const r = Rover.state;
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(79,163,255,0.55)';
+    for (const pad of World.data.pads) {
+      ctx.strokeRect(pad.x - pad.w / 2, pad.y - pad.h / 2, pad.w, pad.h);
+      ctx.globalAlpha = 0.7;
+      World.drawBolt(ctx, pad.x, pad.y, 60);
+      ctx.globalAlpha = 1;
+    }
+    const Z = World.data.zone;
+    ctx.setLineDash([12, 12]);
+    ctx.strokeStyle = 'rgba(232,105,44,0.6)';
+    ctx.beginPath(); ctx.arc(Z.x, Z.y, Z.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    // Three nested clips, so objects get clearer the closer they are
+    const R = CONFIG.LIDAR.REVEAL_RADIUS;
+    for (const f of [1, 0.72, 0.45]) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, R * f, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.globalAlpha = 0.45;
+      Missions.render(ctx, time);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // The world as seen by the camera (also used behind the countdown)
@@ -125,10 +237,18 @@ const Play = (() => {
     ctx.fillRect(0, 0, W, H);
     Camera.apply(ctx);
     World.renderGround(ctx, view);
-    World.renderObjects(ctx, view, game.time);
+    Effects.renderTracks(ctx, view);
+    World.renderObjects(ctx, view, game.time, Rover.state.charging ? Rover.state.pad : null);
     Missions.render(ctx, game.time);
+    Effects.render(ctx, false);
+    if (Settings.hard && Lidar.on) {
+      Lidar.render(ctx, view, Rover.state, Missions.lidarTargets(), CONFIG.LIDAR.DARKNESS_HARD);
+      renderHardReveal(ctx, game.time);
+    }
+    Hud.renderTargetMarker(Missions.target(Arm.state.held), game.time);
     Rover.draw(ctx);
     Arm.draw(ctx, Rover.state, game.time, Missions.drawItem);
+    Effects.render(ctx, true);
     Hud.renderWorld(ctx);
     ctx.restore();
   }
@@ -145,7 +265,10 @@ const Play = (() => {
       rover: Rover.state,
       view: Camera.view(),
       markers: Missions.markers(),
+      target: Missions.target(Arm.state.held),
       time: game.time,
+      hard: Settings.hard,
+      meter: Missions.meter(),
     });
 
     // GO! flash
@@ -175,6 +298,7 @@ const Play = (() => {
         Render.panel(W / 2 - 300, y - 40, 600, 80, { fill: sel ? C.orange : C.panel, border: sel ? C.orange : C.panelBorder });
         Render.text(t(key), W / 2, y, { size: 42, weight: '700', color: sel ? '#000' : C.text });
       });
+      Render.drawLogo(W / 2, H - 120, 360, 130);
     }
   }
 

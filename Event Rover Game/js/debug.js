@@ -49,7 +49,7 @@ const Debug = (() => {
     y += line;
     txt(`Canvas ${Render.canvas.width}x${Render.canvas.height}  scale ${Render.scale.toFixed(3)}  logo ${Render.logoLoaded ? 'ok' : 'missing'}`, x0 + 16, y);
     y += line;
-    txt(`Lang ${Settings.lang}  Expert ${Settings.expert}  Muted ${Settings.muted}`, x0 + 16, y);
+    txt(`Lang ${Settings.lang}  Hard ${Settings.hard}  Muted ${Settings.muted}`, x0 + 16, y);
     y += line + 6;
 
     // Gamepad identity

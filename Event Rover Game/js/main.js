@@ -8,8 +8,19 @@ const Game = {
   score: 0,
   lastRun: null,  // results of the last turn (set by Play)
   debugInfo: '',  // extra line for the F3 overlay
+  highlightRank: -1, // leaderboard row to highlight after name entry
   toast: { text: '', time: 0 },
+  lastMuteToggle: -99,
   states: {},
+
+  toggleMute(showToast = true) {
+    Settings.muted = !Settings.muted;
+    Settings.save();
+    Sound.applyVolume();
+    this.lastMuteToggle = this.time;
+    if (showToast) this.showToast(t(Settings.muted ? 'soundOff' : 'soundOn'));
+    else this.toast.time = 0;
+  },
 
   setState(name, data) {
     const next = this.states[name];
@@ -18,6 +29,7 @@ const Game = {
     this.stateTime = 0;
     this.debugInfo = '';
     Input.resetIdle();
+    if (name !== 'PLAYING') Sound.setEngine(0, false);
     try { next.enter(this, data); } catch (e) { console.error('enter ' + name, e); }
   },
 
@@ -35,7 +47,11 @@ function updateGame(dt) {
   if (Game.toast.time > 0) Game.toast.time -= dt;
 
   if (c.pressed.debug) Debug.toggle();
-  if (c.pressed.mute) { Settings.muted = !Settings.muted; Settings.save(); }
+  // Try to start audio on any button (Chrome may only accept keyboard / mouse, see README)
+  if (!Sound.running && (c.pressed.confirm || c.pressed.back || c.pressed.pause)) Sound.unlock();
+  // Share mutes, except as part of the staff reset combo (Share + Options) or a typed 'M'
+  const typingName = Game.state === 'NAME_ENTRY' && c.typed.length > 0;
+  if (c.pressed.mute && !c.held.pause && !typingName) Game.toggleMute();
 
   if (c.justConnected) Game.showToast(t('padConnected'));
   if (c.justDisconnected) {
@@ -43,9 +59,14 @@ function updateGame(dt) {
     if (Game.state === 'PLAYING') Play.onDisconnect(Game);
   }
 
+  // Staff tools (hidden leaderboard reset) take the input while active
+  if (Admin.update(Game, dt)) return;
+
   // Idle on any non-playing screen -> attract mode
   if (Game.state !== 'PLAYING' && Game.state !== 'ATTRACT' &&
       Input.idleSeconds() >= CONFIG.ATTRACT_IDLE) {
+    const st = Game.states[Game.state];
+    if (st.onIdleExit) st.onIdleExit(Game);
     Game.setState('ATTRACT');
     return;
   }
@@ -60,6 +81,8 @@ function renderGame() {
   } catch (e) {
     console.error('render ' + Game.state, e);
   }
+
+  Admin.render();
 
   if (Game.toast.time > 0) {
     const a = Math.min(1, Game.toast.time);
@@ -78,6 +101,7 @@ function renderGame() {
 (function boot() {
   Game.states = Object.assign({}, Screens, { PLAYING: Play });
   Input.init();
+  Sound.init();
   Render.init();
   Game.setState('TITLE');
 

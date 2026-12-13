@@ -37,7 +37,8 @@ const CONFIG = {
   TOAST_DURATION: 3,
 
   END_BANNER_DURATION: 1.8,  // "Time's up!" shown before the results screen
-  EXPERT_MULTIPLIER: 1.5,
+  HARD_MULTIPLIER: 1.5,      // hard mode (lidar only) score multiplier
+  TIME_BONUS_PER_SECOND: 5,  // all 4 missions done: bonus per second left
 
   // World (px)
   WORLD: {
@@ -84,6 +85,13 @@ const CONFIG = {
     HOLD_FACTOR: 0.85,         // carrying an object
     CRATER_SHAKE: 3,
     BUMP_SHAKE: 9,
+
+    // Integrity (damage): rocks and craters hurt, a healthy rover earns a bonus at the end
+    BUMP_DAMAGE: 14,           // % at a full-speed hit (scales with impact speed)
+    CRATER_DAMAGE: 5,          // % driving into a crater at full speed (scales with speed)
+    DAMAGED_BELOW: 30,         // below this % the rover limps...
+    DAMAGED_SPEED: 0.75,       // ...at this fraction of its speed
+    INTEGRITY_BONUS: 50,       // per completed mission, × integrity
   },
 
   ARM: {
@@ -95,24 +103,114 @@ const CONFIG = {
     MAX_ANGLE_DEG: 100,    // left/right limit from straight ahead
     TARGET_SPEED: 420,     // crosshair speed, px/s
     FOLLOW_RATE: 10,       // gripper smoothing
-    GRAB_RADIUS: 36,
+    GRAB_RADIUS: 40,
     REST_X: 110,           // starting target, in front of the base
+
   },
 
+  EFFECTS: {
+    MAX_PARTICLES: 350,
+    MAX_TRACKS: 700,
+    TRACK_SPACING: 9,            // px of travel between track marks
+    TRACK_LIFE: 14,              // seconds
+    DUST_RATE: 40,               // particles/s at full speed
+  },
+
+  // Each turn is one fixed run: Sample Return first, then Probe / Navigation / Repair shuffled.
   MISSIONS: {
+    COMPLETE_BANNER: 2.2,
+
+    // Sample return
     SAMPLE_POINTS: 100,
-    SAMPLE_COUNT: 2,
-    SAMPLE_COUNT_HARD: 3,      // from the second round on
-    SAMPLE_MIN_DIST: 650,      // from the lander
+    SAMPLE_COUNT: 3,
+    SAMPLE_MIN_DIST: 600,      // from the lander
     SAMPLE_MAX_DIST: 1500,
-    SAMPLE_MAX_DIST_HARD: 1900,
+    SAMPLE_SPACING: 600,       // min distance between samples
     SAMPLE_RADIUS: 16,
     SAMPLE_COLORS: ['#36E0D0', '#F5D547', '#C77DFF'],
-    SPEED_BONUS_MAX: 100,      // bonus when done instantly...
-    SPEED_BONUS_TIME: 75,      // ...falling to 0 after this many seconds
     ZONE_RADIUS: 105,
-    COMPLETE_BANNER: 2.2,
+
+    // Probe: hidden spot inside a search area, found with a signal meter. One attempt.
+    PROBE_RADIUS: 13,
+    PROBE_MIN_DIST: 800,       // search area distance from the rover when the mission starts
+    PROBE_MAX_DIST: 1400,
+    PROBE_AREA_RADIUS: 280,    // dashed search circle
+    PROBE_AREA_OFFSET: 0.65,   // hidden spot lies within this fraction of the radius from the centre
+    PROBE_SIGNAL_SIGMA: 110,   // signal = gaussian of the probe distance to the hidden spot
+    PROBE_SIGNAL_STEPS: 12,    // meter segments
+    PROBE_MAX_POINTS: 250,
+    PROBE_PERFECT_DIST: 10,    // full points within this distance
+    PROBE_ZERO_DIST: 130,      // 0 points from this distance
+
+    // Navigation: numbered gates; stop inside each one, facing the arrows, so the camera reads the marker
+    NAV_GATES: 3,
+    NAV_GATE_WIDTH: 200,       // between the post centres (rover is 90 wide)
+    NAV_POST_RADIUS: 16,
+    NAV_STEP_MIN: 650,         // distance between consecutive gates
+    NAV_STEP_MAX: 1050,
+    NAV_SPACING: 550,          // min distance between any two gates (they never overlap)
+    NAV_TURN_DEG: 60,          // gate direction varies this much from the straight line
+    NAV_SCAN_DEPTH: 55,        // scan box half-length along the gate direction
+    NAV_SCAN_ANGLE_DEG: 30,    // rover heading must be within this of the arrows
+    NAV_SCAN_MAX_SPEED: 25,    // px/s: "stopped"
+    NAV_SCAN_TIME: 1.5,        // seconds standing still for the camera lock
+    NAV_POINTS: 100,
+    NAV_DONE_POINTS: 100,
+
+    // Repair: plug the right fuses into the panel, then press MASTER
+    REPAIR_MIN_DIST: 650,
+    REPAIR_MAX_DIST: 1200,
+    FUSE_SLOTS: 3,
+    FUSE_MIN_DIST: 220,        // spare fuses lie around the panel
+    FUSE_MAX_DIST: 520,
+    FUSE_RADIUS: 14,
+    SLOT_RADIUS: 34,           // release a fuse this close to a slot to plug it in
+    MASTER_PRESS_RADIUS: 30,
+    FUSE_POINTS: 50,
+    REPAIR_POINTS: 150,        // for pressing MASTER
+    WRONG_FUSE_PENALTY: 30,
+    FUSE_COLORS: ['#E8402C', '#3CD97A', '#3A8DFF', '#F5D547'],
   },
+
+  BATTERY: {
+    START: 80,                 // %
+    START_HARD: 45,            // hard mode: you will need a solar pad
+    DRAIN_IDLE: 0.15,          // %/s always
+    DRAIN_DRIVE: 0.65,         // %/s extra at full speed
+    DRAIN_ARM: 0.25,           // %/s extra while moving the arm
+    CHARGE_RATE: 12,           // %/s on a solar pad
+    CHARGE_MAX_SPEED: 60,      // must (almost) stand still on the pad
+    LOW: 20,                   // red bar + beeps below this
+    LOW_POWER_EXIT: 15,        // low power mode ends once recharged to this
+    LOW_POWER_FACTOR: 0.3,
+    V_FULL: 54.6,              // 13S pack
+    V_EMPTY: 39.0,
+  },
+
+  LIDAR: {
+    RAYS: 360,
+    RANGE: 600,
+    SWEEP_SPEED: 3.2,          // rad/s
+    DARKNESS: 0.93,
+    DARKNESS_HARD: 1.0,        // hard mode: nothing visible but the lidar
+    REVEAL_RADIUS: 240,        // hard mode: mission objects fade in this close to the rover
+    WIPE_DURATION: 1.6,        // hard mode: "lights out" sweep at GO
+  },
+
+  ATTRACT: {
+    LIDAR_EVERY: 22,           // seconds between lidar demos
+    LIDAR_FOR: 6,
+    STUCK_TIME: 1.2,
+  },
+
+  LEADERBOARD: {
+    SIZE: 10,
+    NAME_LENGTH: 8,
+    RESET_HOLD: 5,             // seconds holding Share + Options
+  },
+  NAME_CHARS: ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
+  DEFAULT_NAME: 'ROVER',
+  PX_PER_METER: 100,
 
   HUD: {
     MINIMAP_W: 340,
@@ -141,6 +239,8 @@ const CONFIG = {
   FONT_UI: '"Segoe UI", "Helvetica Neue", Arial, sans-serif',
   FONT_MONO: 'Consolas, "Courier New", monospace',
 
-  // Audio (used from milestone 7)
+  // Audio
   MASTER_VOLUME: 0.5,
+  ENGINE_VOLUME: 0.12,
+  LOW_BATTERY_BEEP_EVERY: 2.0,   // seconds
 };

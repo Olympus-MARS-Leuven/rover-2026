@@ -24,12 +24,12 @@ const SaveData = (() => {
 // Persistent player-facing settings.
 const Settings = {
   lang: SaveData.get('lang', 'en'),
-  expert: SaveData.get('expert', false),
+  hard: SaveData.get('hard', false),     // hard mode: lidar only
   muted: SaveData.get('muted', false),
 
   save() {
     SaveData.set('lang', this.lang);
-    SaveData.set('expert', this.expert);
+    SaveData.set('hard', this.hard);
     SaveData.set('muted', this.muted);
   },
 };

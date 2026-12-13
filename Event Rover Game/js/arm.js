@@ -1,15 +1,16 @@
-// Robotic arm, simple mode: the right stick moves a target inside the reach area,
-// a 2-segment arm (inverse kinematics) follows it, Cross grabs / releases.
-// Expert mode (base / shoulder / elbow control) comes in milestone 7.
+// Robotic arm: the right stick moves a target inside the reach area; a 2-segment arm
+// (inverse kinematics) follows it. Cross grabs / releases items and presses switches.
 const Arm = (() => {
   const A = CONFIG.ARM;
   const DEG = Math.PI / 180;
 
   const s = {
     tx: A.REST_X, ty: 0,     // target, rover-local (x forward, y right), relative to the mount
-    gx: A.REST_X, gy: 0,     // smoothed gripper, rover-local
+    gx: A.REST_X, gy: 0,     // gripper, rover-local
     held: null,              // item being carried
     hover: null,             // grabbable item under the gripper
+    pressHover: false,       // a switch is under the gripper
+    moving: false,           // the player is moving the arm (battery drain)
     flash: 0,                // short visual pulse after grab / release / miss
     flashColor: '#fff',
     world: { bx: 0, by: 0, ex: 0, ey: 0, gx: 0, gy: 0, tx: 0, ty: 0, dir: 0 },
@@ -18,7 +19,7 @@ const Arm = (() => {
   function reset() {
     s.tx = A.REST_X; s.ty = 0;
     s.gx = A.REST_X; s.gy = 0;
-    s.held = null; s.hover = null; s.flash = 0;
+    s.held = null; s.hover = null; s.pressHover = false; s.moving = false; s.flash = 0;
   }
 
   function clampTarget() {
@@ -31,29 +32,35 @@ const Arm = (() => {
     s.ty = Math.sin(a) * d;
   }
 
-  function localToWorld(rover, mount, lx, ly) {
-    const c = Math.cos(rover.heading), sn = Math.sin(rover.heading);
-    return { x: mount.x + lx * c - ly * sn, y: mount.y + lx * sn + ly * c };
-  }
-
-  function update(dt, c, rover, items) {
+  function updateSimple(dt, c, rover) {
     // Stick moves the target in screen directions; stored rover-local so it rides along
     const h = rover.heading, cos = Math.cos(h), sin = Math.sin(h);
     const dx = c.armX * A.TARGET_SPEED * dt, dy = c.armY * A.TARGET_SPEED * dt;
     s.tx += dx * cos + dy * sin;
     s.ty += -dx * sin + dy * cos;
     clampTarget();
-
     const k = 1 - Math.exp(-A.FOLLOW_RATE * dt);
     s.gx += (s.tx - s.gx) * k;
     s.gy += (s.ty - s.gy) * k;
+    s.moving = c.armX !== 0 || c.armY !== 0;
+  }
 
-    // World positions + IK
+  // ---------- shared ----------
+  function localToWorld(rover, mount, lx, ly) {
+    const c = Math.cos(rover.heading), sn = Math.sin(rover.heading);
+    return { x: mount.x + lx * c - ly * sn, y: mount.y + lx * sn + ly * c };
+  }
+
+  // pressable(x, y): optional check for switches (missions); none in attract mode
+  function update(dt, c, rover, items, pressable = () => false) {
+    updateSimple(dt, c, rover);
+
     const mount = Rover.armMount();
     const g = localToWorld(rover, mount, s.gx, s.gy);
-    const t = localToWorld(rover, mount, s.tx, s.ty);
     const w = s.world;
-    w.bx = mount.x; w.by = mount.y; w.gx = g.x; w.gy = g.y; w.tx = t.x; w.ty = t.y;
+    w.bx = mount.x; w.by = mount.y; w.gx = g.x; w.gy = g.y;
+    const tg = localToWorld(rover, mount, s.tx, s.ty);
+    w.tx = tg.x; w.ty = tg.y;
     solveIK(w);
 
     if (s.held) { s.held.x = w.gx; s.held.y = w.gy; }
@@ -68,6 +75,7 @@ const Arm = (() => {
         if (d < best) { best = d; s.hover = it; }
       }
     }
+    s.pressHover = !s.held && !s.hover && pressable(w.gx, w.gy);
 
     if (s.flash > 0) s.flash -= dt;
   }
@@ -84,7 +92,7 @@ const Arm = (() => {
     w.dir = Math.atan2(w.gy - w.ey, w.gx - w.ex);
   }
 
-  // Cross pressed. Returns 'grab' | 'release' | 'miss' (sounds hook in later).
+  // Cross pressed. Returns 'grab' | 'release' | 'press' | 'miss'
   function action() {
     if (s.held) {
       const item = s.held;
@@ -103,13 +111,17 @@ const Arm = (() => {
       Missions.onGrab(s.held);
       return 'grab';
     }
+    if (Missions.onPress(s.world.gx, s.world.gy)) {
+      pulse(CONFIG.COLORS.orange);
+      return 'press';
+    }
     pulse(CONFIG.COLORS.bad);
     return 'miss';
   }
 
   function pulse(color) { s.flash = 0.3; s.flashColor = color; }
 
-  // Give the arm an item directly (e.g. the probe in milestone 4)
+  // Give the arm an item directly (the probe)
   function give(item) { s.held = item; item.held = true; }
   function drop() { if (s.held) { s.held.held = false; s.held = null; } }
 
@@ -133,22 +145,33 @@ const Arm = (() => {
     ctx.restore();
   }
 
+  function drawCrosshair(ctx, x, y) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, Math.PI * 2);
+    ctx.moveTo(x - 18, y); ctx.lineTo(x - 12, y);
+    ctx.moveTo(x + 12, y); ctx.lineTo(x + 18, y);
+    ctx.moveTo(x, y - 18); ctx.lineTo(x, y - 12);
+    ctx.moveTo(x, y + 12); ctx.lineTo(x, y + 18);
+    ctx.stroke();
+  }
+
+  function segment(ctx, x0, y0, x1, y1, width) {
+    ctx.strokeStyle = '#8E8E96';
+    ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.strokeStyle = '#C9C9CF';
+    ctx.lineWidth = width * 0.4;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+
   function draw(ctx, rover, time, drawItem) {
     const w = s.world;
     const C = CONFIG.COLORS;
 
     drawReach(ctx, rover);
-
-    // Target crosshair
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(w.tx, w.ty, 10, 0, Math.PI * 2);
-    ctx.moveTo(w.tx - 18, w.ty); ctx.lineTo(w.tx - 12, w.ty);
-    ctx.moveTo(w.tx + 12, w.ty); ctx.lineTo(w.tx + 18, w.ty);
-    ctx.moveTo(w.tx, w.ty - 18); ctx.lineTo(w.tx, w.ty - 12);
-    ctx.moveTo(w.tx, w.ty + 12); ctx.lineTo(w.tx, w.ty + 18);
-    ctx.stroke();
+    drawCrosshair(ctx, w.tx, w.ty);
 
     // Hover ring on the item that would be grabbed
     if (s.hover) {
@@ -158,7 +181,7 @@ const Arm = (() => {
       ctx.beginPath(); ctx.arc(s.hover.x, s.hover.y, pulseR, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Arm shadow
+    // Shadow
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(0,0,0,0.3)';
     ctx.lineWidth = 14;
@@ -166,15 +189,8 @@ const Arm = (() => {
     ctx.moveTo(w.bx + 10, w.by + 12); ctx.lineTo(w.ex + 10, w.ey + 12); ctx.lineTo(w.gx + 10, w.gy + 12);
     ctx.stroke();
 
-    // Segments
-    for (const [x0, y0, x1, y1, width] of [[w.bx, w.by, w.ex, w.ey, 15], [w.ex, w.ey, w.gx, w.gy, 12]]) {
-      ctx.strokeStyle = '#8E8E96';
-      ctx.lineWidth = width;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      ctx.strokeStyle = '#C9C9CF';
-      ctx.lineWidth = width * 0.4;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    }
+    segment(ctx, w.bx, w.by, w.ex, w.ey, 15);
+    segment(ctx, w.ex, w.ey, w.gx, w.gy, 12);
     ctx.lineCap = 'butt';
 
     // Joints
@@ -193,13 +209,12 @@ const Arm = (() => {
 
     // Gripper: palm + two fingers, colour shows state
     let color = '#D0D0D6';
-    if (s.hover) color = C.good;
+    if (s.hover || s.pressHover) color = C.good;
     if (s.held) color = C.orange;
     ctx.save();
     ctx.translate(w.gx, w.gy);
     ctx.rotate(w.dir);
-    const open = s.held ? 0 : 1;
-    const spread = s.held ? (s.held.r + 3) : 14 + open * 4;
+    const spread = s.held ? (s.held.r + 3) : 18;
     ctx.fillStyle = color;
     ctx.fillRect(-12, -spread - 4, 8, spread * 2 + 8);           // palm
     ctx.fillRect(-6, -spread - 4, 22, 6);                         // finger 1
@@ -215,5 +230,7 @@ const Arm = (() => {
     }
   }
 
-  return { state: s, reset, update, action, draw, give, drop };
+  return {
+    state: s, reset, update, action, draw, give, drop,
+  };
 })();
