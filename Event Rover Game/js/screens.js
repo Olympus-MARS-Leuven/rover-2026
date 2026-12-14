@@ -273,8 +273,9 @@ const Screens = (() => {
   const HOW_TO = {
     enter() {},
     update(game) {
-      if ((game.stateTime > 0.4 && pressed().confirm) || game.stateTime >= CONFIG.HOWTO_DURATION) {
-        if (pressed().confirm) Sound.play('select');
+      // No timer: players take the time they need, then press X
+      if (game.stateTime > 0.4 && pressed().confirm) {
+        Sound.play('select');
         game.setState('COUNTDOWN');
       }
     },
@@ -289,34 +290,39 @@ const Screens = (() => {
       });
       drawController(Render.ctx, game.time);
 
-      const f = Math.min(1, game.stateTime / CONFIG.HOWTO_DURATION);
-      Render.ctx.fillStyle = C.panelBorder;
-      Render.ctx.fillRect(W / 2 - 400, 990, 800, 10);
-      Render.ctx.fillStyle = C.orange;
-      Render.ctx.fillRect(W / 2 - 400, 990, 800 * f, 10);
-      Render.text(t('pressXToSkip'), W / 2, 1040, { size: 30, color: C.textDim });
+      Render.panel(W / 2 - 330, 992, 660, 66, { border: C.orange });
+      Render.text(t('pressXWhenReady'), W / 2, 1026, {
+        size: 34, weight: '800', color: C.orange, alpha: Math.sin(game.time * 4) > -0.3 ? 1 : 0.55,
+      });
     },
   };
 
   // ---------- COUNTDOWN ----------
   // The new world is generated here and shown behind the numbers.
   let beeped = 0;
+  let countdownTime = 0;   // runs only once the first mission briefing is closed
   const COUNTDOWN = {
     enter() {
       try { Play.prepare(); } catch (e) { console.error('prepare', e); }
       beeped = 0;
+      countdownTime = 0;
+      // First mission briefing, then 3-2-1
+      Briefing.start(Missions.current, 1, Missions.state.total);
     },
-    update(game) {
-      if (game.stateTime >= CONFIG.COUNTDOWN_SECONDS) { game.setState('PLAYING'); return; }
+    update(game, dt) {
+      if (Briefing.update(dt, pressed().confirm)) return;
+      countdownTime += dt;
+      if (countdownTime >= CONFIG.COUNTDOWN_SECONDS) { game.setState('PLAYING'); return; }
       // One beep at the start of every number
-      if (game.stateTime >= beeped) { beeped++; Sound.play('countdown'); }
+      if (countdownTime >= beeped) { beeped++; Sound.play('countdown'); }
     },
     render(game) {
       Play.renderScene(game);
       Render.ctx.fillStyle = 'rgba(0,0,0,0.45)';
       Render.ctx.fillRect(0, 0, W, H);
-      const n = Math.max(1, CONFIG.COUNTDOWN_SECONDS - Math.floor(game.stateTime));
-      const f = game.stateTime % 1;          // 0..1 within the current second
+      if (Briefing.active) { Briefing.render(game.time); return; }
+      const n = Math.max(1, CONFIG.COUNTDOWN_SECONDS - Math.floor(countdownTime));
+      const f = countdownTime % 1;          // 0..1 within the current second
       const size = 360 * (1.25 - 0.35 * f);
       Render.text(n, W / 2, H / 2, { size, weight: '900', color: C.orange, alpha: 1 - f * 0.6, mono: true });
       if (Settings.hard) {

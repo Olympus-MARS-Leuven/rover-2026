@@ -214,14 +214,15 @@ const Rover = (() => {
     ctx.restore();
   }
 
-  function draw(ctx) {
+  // p: any pose { x, y, heading, af, ar } (default: the rover itself; briefings draw a mini one)
+  function draw(ctx, p = s) {
     const C = CONFIG.COLORS;
     const hl = R.LENGTH / 2, hw = R.WIDTH / 2;
     const wx = R.WHEELBASE / 2, wy = hw - 8;
 
     ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(s.heading);
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.heading);
 
     // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -236,10 +237,10 @@ const Rover = (() => {
     ctx.moveTo(-wx, wy); ctx.lineTo(wx, wy);
     ctx.stroke();
 
-    drawWheel(ctx, wx, -wy, s.af);
-    drawWheel(ctx, wx, wy, s.af);
-    drawWheel(ctx, -wx, -wy, s.ar);
-    drawWheel(ctx, -wx, wy, s.ar);
+    drawWheel(ctx, wx, -wy, p.af || 0);
+    drawWheel(ctx, wx, wy, p.af || 0);
+    drawWheel(ctx, -wx, -wy, p.ar || 0);
+    drawWheel(ctx, -wx, wy, p.ar || 0);
 
     // Chassis
     ctx.fillStyle = '#2D2D32';

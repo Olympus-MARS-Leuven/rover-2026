@@ -3,7 +3,7 @@ const Leaderboard = (() => {
   const LB = CONFIG.LEADERBOARD;
 
   function valid(e) {
-    return e && typeof e.name === 'string' && Number.isFinite(e.score) && (e.mode === 'S' || e.mode === 'E');
+    return e && typeof e.name === 'string' && Number.isFinite(e.score) && ['N', 'H', 'S', 'E'].includes(e.mode);
   }
 
   let entries = (() => {
@@ -23,9 +23,13 @@ const Leaderboard = (() => {
     return score > 0 && (entries.length === 0 || score > entries[0].score);
   }
 
-  // Returns the 0-based rank of the new entry, or -1 if it did not make the list
+  // One line per name: a name already on the list keeps only its best score.
+  // Returns the 0-based rank of that name's entry, or -1 if it is not on the list.
   function add(name, score, mode) {
     const e = { name: String(name).slice(0, LB.NAME_LENGTH), score: Math.round(score), mode, time: Date.now() };
+    const old = entries.find((o) => o.name.trim().toUpperCase() === e.name.trim().toUpperCase());
+    if (old && old.score >= e.score) return entries.indexOf(old);
+    if (old) entries.splice(entries.indexOf(old), 1);
     entries.push(e);
     entries.sort((a, b) => b.score - a.score || a.time - b.time);
     entries = entries.slice(0, LB.SIZE);

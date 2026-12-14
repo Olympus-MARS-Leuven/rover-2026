@@ -43,7 +43,9 @@ js/arm.js           arm: inverse kinematics, grab / release / press
 js/lidar.js         lidar: scan point cloud + dust storm (hard mode), simple demo (attract)
 js/effects.js       wheel tracks, dust, particles
 js/missions.js      the 4 missions, one fixed run per turn
-js/hud.js           timer, score, battery, integrity, objective, signal meter, minimap
+js/hud.js           timer, score, battery, integrity, objective (left column), signal meter, minimap
+js/briefing.js      mission briefing card (timer stopped, X skips)
+js/briefanim.js     looping mini-animations on the briefing cards (one scene per mission)
 js/play.js          the PLAYING state (turn logic, scoring, hard-mode rendering)
 js/leaderboard.js   top 10 storage
 js/attract.js       AI rover for attract mode
@@ -51,6 +53,7 @@ js/screens.js       title, how-to, countdown, results, name entry, leaderboard, 
 js/admin.js         hidden staff leaderboard reset (works on every non-playing screen)
 js/main.js          game loop + state machine
 assets/logo.png     Olympus MARS logo (provided by us)
+poster/             A4 stand poster, illustrated (poster.html#en / #nl → Pegasus-poster-en/nl.pdf)
 ```
 
 ## 3. Look and feel
@@ -85,7 +88,7 @@ Square and Triangle are not used (no lidar toggle, no arm mode: removed on purpo
 
 - 4-wheel steering: front wheels turn by +angle, rear wheels by −angle (small turning radius). Max wheel angle 35° at low speed, less at full speed.
 - Crab mode (L1/R1 held): all 4 wheels turn to the same angle (±90° max), the rover moves sideways without rotating.
-- Speed scales with the trigger; acceleration and friction so it feels smooth.
+- Speed scales with the trigger; acceleration and friction so it feels smooth. Reverse is as fast as forward.
 - Sand: max speed ×0.5. Craters: speed ×0.3 and a small screen shake. Big rocks: solid, the rover bumps off them.
 
 ### Battery (like a real BMS)
@@ -94,6 +97,7 @@ Square and Triangle are not used (no lidar toggle, no arm mode: removed on purpo
 - Starts at 80 % (45 % in hard mode). Drains over time, faster when driving and when moving the arm.
 - **Solar pads** recharge it while the rover stands still on them. They show a pulsing power (bolt) sign, also on the minimap and in hard mode.
 - Under 20 %: red bar and beeps. At 0 %: "Low power mode", speed ×0.3 until recharged to 15 %. Never game over for battery.
+- Low or empty: a big blinking warning panel in the top middle ("go and charge") and a blue arrow with a bolt to the nearest solar pad (a blue ring around it when it is on screen). While charging: a green "CHARGING – stay still" panel.
 
 ### Integrity (damage)
 
@@ -111,7 +115,7 @@ The gripper turns green when something grabbable/pressable is under it; short so
 
 ## 6. Missions – one fixed run per turn
 
-A turn is 2:00. Every turn is the same run of 4 missions: **Sample Return first** (teaches grabbing), then Probe, Navigation and Repair in random order. No second round. Finishing all 4 ends the turn early with a **time bonus** (5 points per second left). The current objective is shown at the top with an arrow to the target when it is off-screen. "MISSION COMPLETE" + points pop-up when one is done.
+A turn is 2:00. Every turn is the same run of 4 missions: **Sample Return first** (teaches grabbing), then Probe, Navigation and Repair in random order. No second round. Finishing all 4 ends the turn early with a **time bonus** (5 points per second left). **Briefings:** before every mission the timer stops and a big card in the middle shows a looping mini-animation of the mission (`briefanim.js`: Pegasus doing it, X presses shown as a popping X button) above 3 short step captions that light up in sync (`briefing.js`, `CONFIG.BRIEFING`). Keep the captions to a few words: people should get it in seconds. The first card comes during the countdown, the next ones after "MISSION COMPLETE". It closes after 11 s or with X. During play the current objective is a compact panel in the left column (under battery/integrity), so it never hides the samples; an arrow at the screen edge points to the target when it is off-screen. "MISSION COMPLETE" + points pop-up when one is done.
 
 1. **Sample return**: 3 coloured samples around the lander (6–15 m). Grab one at a time, drop it in the lander's drop zone. 100 per sample.
 2. **Probe search**: the probe starts in the gripper. A dashed search area is shown; the exact spot is hidden inside it. A signal meter + metal-detector beeps (faster/higher when the probe is closer) guide the player. Release the probe where the signal is strongest. **One attempt**: up to 250 points, falling to 0 at 1.3 m from the spot. Releasing outside the area is not an attempt.
@@ -134,15 +138,15 @@ Chosen on the title screen (MODE: NORMAL / HARD ×1.5). Hard mode must really be
 
 ## 8. Screens and game flow
 
-State machine in `main.js`: ATTRACT → TITLE → HOW_TO (8 s, skippable) → COUNTDOWN (3-2-1) → PLAYING → RESULTS → NAME_ENTRY (if top 10) → LEADERBOARD → back to ATTRACT.
+State machine in `main.js`: ATTRACT → TITLE → HOW_TO (no timer, X when ready) → COUNTDOWN (first mission briefing, then 3-2-1) → PLAYING → RESULTS → NAME_ENTRY (if top 10) → LEADERBOARD → back to ATTRACT.
 
 - **Attract mode**: an AI rover drives itself along waypoints (with a lidar demo now and then), with the leaderboard and "Press X to play" blinking over it. Starts after 30 s without input on any non-playing screen.
 - **Title**: logo, "Pegasus Mission Control", options: Start, Mode (Normal / Hard), Language (EN / NL). D-pad to move, Cross to select.
-- **How to play**: the PS4 controller drawn in code with labels for the controls.
+- **How to play**: the PS4 controller drawn in code with labels for the controls. No timer: players press X when ready (back to attract mode only after 2 min idle, `HOWTO_IDLE`).
 - **Playing**: if no input for 20 s, pause and show "Still there?", then end the turn after 10 more seconds.
 - **Results**: per-mission points, time bonus, integrity bonus, hard multiplier, total, "New high score!".
 - **Name entry**: arcade style, up to 8 characters, D-pad up/down changes letter, left/right moves, Cross confirms. Keyboard typing too.
-- **Leaderboard**: top 10, name, score, mode (N/H). Hidden reset (`admin.js`): on **any screen except during play** (title, attract, leaderboard…), hold Share + Options (keyboard M + Esc) for 5 s, then Cross deletes, Circle cancels. The mute toggle caused by starting the hold is undone.
+- **Leaderboard**: top 10, name, score, mode (N/H). One line per name: entering a name that is already on the list replaces its line if the new score is higher (otherwise the old best stays). Hidden reset (`admin.js`): on **any screen except during play** (title, attract, leaderboard…), hold Share + Options (keyboard M + Esc) for 5 s, then Cross deletes, Circle cancels. The mute toggle caused by starting the hold is undone.
 
 ## 9. Text and languages
 
@@ -166,6 +170,8 @@ Chrome needs a key press/click before audio starts; `start-game.bat` passes `--a
 
 Milestones 1–8 (skeleton → driving → arm + sample return → missions → battery/lidar → screens → sound/polish → tuning) are done.
 Redesign after play-testing (done): expert arm mode removed, hard mode = lidar only, harder missions (probe search, gates with camera lock, fuse swap), fixed 4-mission run with time bonus, rover integrity. Hard mode made really harder: realistic lidar scan, denser map with boulder fields, dust storm, ×1.5 damage.
+First-player feedback (done): how-to screen waits for X, mission briefings with the timer stopped, objective panel moved to the left column, reverse as fast as forward, one leaderboard line per name, printable stand poster (EN + NL).
+Clarity pass (done): briefing cards show a looping animation of the mission (`briefanim.js`) with 3 short captions instead of text; a big low/empty battery warning in the top middle with a blue arrow (or ring) to the nearest solar pad, and "CHARGING – stay still" while charging; the handout became an illustrated poster.
 Test changes with a real PS4 controller before the event.
 
 ## 13. Event-day checklist (also in README.md)
@@ -174,3 +180,4 @@ Test changes with a real PS4 controller before the event.
 - Connect the PS4 controller with a **USB cable** (no Bluetooth drop-outs, no empty battery). Press X once so Chrome sees it.
 - Windows: set the screen and sleep to "Never" while plugged in; plug in the laptop charger; turn off notifications.
 - Reset the leaderboard, then test one full turn before visitors arrive.
+- Print `poster/Pegasus-poster-en.pdf` and `-nl.pdf` (colour) and put them up at the stand.

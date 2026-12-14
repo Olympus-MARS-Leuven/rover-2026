@@ -26,9 +26,15 @@ const CONFIG = {
 
   // Timings (seconds)
   TURN_DURATION: 120,
-  HOWTO_DURATION: 8,
+  HOWTO_IDLE: 120,         // the how-to screen waits for X (back to attract mode only after this long idle)
   COUNTDOWN_SECONDS: 3,
   GO_FLASH_DURATION: 0.8,
+  // Mission briefing card (middle of the screen) before every mission; the turn timer is stopped meanwhile
+  BRIEFING: {
+    DURATION: 11,            // seconds before it closes by itself (the animation loops every 6.5 s)
+    SKIP_AFTER: 0.6,         // X closes it (not right away, so a late X press does not skip it)
+    AFTER_COMPLETE: 1.6,     // "MISSION COMPLETE" stays alone on screen this long first
+  },
   ATTRACT_IDLE: 30,        // idle on a non-playing screen -> attract mode
   PLAY_IDLE_WARN: 20,      // idle while playing -> "Still there?"
   PLAY_IDLE_END: 10,       // extra idle after the warning -> end the turn
@@ -65,7 +71,7 @@ const CONFIG = {
     ZOOM: 1,               // >1 zooms in, <1 shows more of the map
     FOLLOW_RATE: 4,        // higher = snappier follow
     LOOKAHEAD: 0.35,       // seconds of velocity to look ahead
-    OFFSET_Y: -80,         // aim above the rover: the top HUD covers part of the screen
+    OFFSET_Y: -30,         // aim a bit above the rover (timer at the top)
     SHAKE_DECAY: 7,        // per second (exponential)
     SHAKE_MAX: 18,
   },
@@ -75,7 +81,7 @@ const CONFIG = {
     WIDTH: 90,
     WHEELBASE: 80,             // distance front axle <-> rear axle
     MAX_SPEED: 330,            // px/s
-    REVERSE_FACTOR: 0.6,
+    REVERSE_FACTOR: 1,         // reverse as fast as forward
     CRAB_SPEED_FACTOR: 0.6,
     ACCEL: 520,                // px/s^2
     BRAKE: 900,

@@ -785,7 +785,7 @@ const Missions = (() => {
 
   return {
     state: s, start, update, onGrab, onRelease, onPress, pressableAt, target,
-    items, render, drawItem, markers, lidarTargets, meter,
+    items, render, drawItem, drawAruco, arucoPattern, markers, lidarTargets, meter,
     get current() { return s.current; },
     get points() { return s.points; },
     _create: (type) => TYPES[type](),   // tests only: build a mission without starting it

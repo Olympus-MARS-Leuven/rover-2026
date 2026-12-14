@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pegasus Mission Control – poster</title>
+<!--
+  One-page A4 poster for the stand. Open poster.html#en or poster.html#nl.
+  To rebuild the PDFs: see README.md ("Posters"). All illustrations are inline SVG.
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 210mm; height: 297mm; overflow: hidden; position: relative;
+    font-family: "Segoe UI", Arial, sans-serif; color: #1A1A1A; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  b, .o { color: #E8692C; }
+  .g { color: #3CD97A; }
+
+  header { text-align: center; padding: 4mm 10mm 0; }
+  header img { height: 12mm; }
+  h1 { margin: 1mm 0 0; font-size: 29pt; font-weight: 900; letter-spacing: 0.6pt; color: #E8692C; line-height: 1.05; }
+  .tag { margin: 1mm 0 0; font-size: 13.5pt; font-weight: 700; }
+  .chips { display: flex; justify-content: center; gap: 3mm; margin-top: 2.2mm; }
+  .chip {
+    border: 0.6mm solid #E8692C; border-radius: 10mm; padding: 1mm 4.5mm;
+    font-size: 11.5pt; font-weight: 800; letter-spacing: 0.4pt;
+  }
+  .chip.fill { background: #E8692C; color: #fff; }
+
+  h2 {
+    margin: 2.8mm 10mm 1.2mm; font-size: 12.5pt; font-weight: 900; letter-spacing: 1.4pt; text-transform: uppercase;
+    color: #E8692C; display: flex; align-items: center; gap: 3mm;
+  }
+  h2::after { content: ""; flex: 1; height: 0.4mm; background: #F2D4C2; }
+
+  svg { display: block; }
+  svg text { font-family: "Segoe UI", Arial, sans-serif; }
+  .ctrl { width: 178mm; margin: 0 auto; }
+  .note { margin: 0.5mm 0 0; text-align: center; font-size: 10pt; font-weight: 600; color: #666; }
+  .lbl rect.key { fill: #E8692C; }
+  .lbl text.key { font-size: 21px; font-weight: 900; fill: #fff; text-anchor: middle; }
+  .lbl text.what { font-size: 26px; font-weight: 700; fill: #1A1A1A; }
+
+  .missions { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm; margin: 0 10mm; }
+  .m { background: #F6F0EB; border-radius: 3.5mm; padding: 2.6mm 3mm 3mm; border-top: 1.4mm solid #E8692C; }
+  .m h3 { margin: 0 0 1.4mm; font-size: 13.5pt; white-space: nowrap; font-weight: 900; display: flex; justify-content: space-between; align-items: center; }
+  .pts { background: #22A85A; color: #fff; border-radius: 5mm; padding: 0.4mm 2.6mm; font-size: 10pt; font-weight: 900; white-space: nowrap; }
+  .m svg { width: 100%; border-radius: 2.5mm; }
+  .m p { margin: 1.6mm 0 0; font-size: 11pt; font-weight: 700; line-height: 1.22; min-height: 2.44em; }
+  .m { position: relative; }
+  .first { position: absolute; left: 5mm; top: 13.2mm; font-size: 9pt; font-weight: 900; color: #0B0B0D; background: #fff; border-radius: 2mm; padding: 0.4mm 2mm; }
+
+  .tips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 2.6mm 10mm 0; }
+  .tip { display: flex; align-items: center; gap: 2.2mm; background: #F6F0EB; border-radius: 3mm; padding: 2mm 2.5mm; }
+  .tip svg { width: 10mm; height: 10mm; flex: none; }
+  .tip span { font-size: 9.5pt; font-weight: 700; line-height: 1.22; }
+
+  footer {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 3.2mm 10mm;
+    background: #fff; border-top: 1.2mm solid #E8692C; color: #1A1A1A; display: flex; justify-content: space-between; align-items: center;
+    font-size: 11pt; font-weight: 800;
+  }
+  .hard { display: flex; align-items: center; gap: 2.5mm; }
+  .hard .badge { background: #1A1A1A; color: #3CD97A; border-radius: 2mm; padding: 0.6mm 2.4mm; font-weight: 900; }
+</style>
+</head>
+<body>
+
+<!-- Shared drawings: Mars ground, the rover Pegasus seen from above (heading right), fuse, X button -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <radialGradient id="mars" cx="35%" cy="30%" r="90%">
+      <stop offset="0" stop-color="#B5603A"/><stop offset="1" stop-color="#7E3A22"/>
+    </radialGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#5FF2E0" stop-opacity="0.75"/><stop offset="1" stop-color="#5FF2E0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowG"><stop offset="0" stop-color="#3CD97A" stop-opacity="0.7"/><stop offset="1" stop-color="#3CD97A" stop-opacity="0"/></radialGradient>
+    <marker id="ah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#fff"/>
+    </marker>
+    <g id="ground">
+      <rect width="400" height="210" fill="url(#mars)"/>
+      <ellipse cx="90" cy="40" rx="70" ry="24" fill="#C98A5E" opacity="0.25"/>
+      <ellipse cx="300" cy="190" rx="90" ry="30" fill="#C98A5E" opacity="0.2"/>
+      <g fill="#5A2614" opacity="0.55">
+        <circle cx="30" cy="150" r="2.5"/><circle cx="60" cy="190" r="2"/><circle cx="150" cy="20" r="2"/>
+        <circle cx="210" cy="195" r="2.5"/><circle cx="370" cy="30" r="2"/><circle cx="385" cy="120" r="2.5"/>
+        <circle cx="120" cy="120" r="1.6"/><circle cx="270" cy="25" r="1.6"/><circle cx="20" cy="60" r="1.6"/>
+      </g>
+    </g>
+    <g id="rover">
+      <g fill="#1C1C1F"><rect x="-30" y="-31" width="18" height="11" rx="2.5"/><rect x="12" y="-31" width="18" height="11" rx="2.5"/>
+        <rect x="-30" y="20" width="18" height="11" rx="2.5"/><rect x="12" y="20" width="18" height="11" rx="2.5"/></g>
+      <rect x="-27" y="-21" width="54" height="42" rx="4" fill="#2C2C31" stroke="#E8692C" stroke-width="3.5"/>
+      <rect x="-22" y="-15" width="26" height="30" fill="#1F4E9E"/>
+      <path d="M-13.3 -15 V15 M-4.6 -15 V15 M-22 -5 H4 M-22 5 H4" stroke="#7FA8E8" stroke-width="1"/>
+      <rect x="8" y="-11" width="12" height="16" rx="2" fill="#505057"/>
+      <circle cx="16" cy="-12" r="4.5" fill="#EEE"/>
+    </g>
+    <g id="fuse"><rect x="-13" y="-6" width="26" height="12" rx="3"/><rect x="-13" y="-6" width="5" height="12" fill="#BBB"/><rect x="8" y="-6" width="5" height="12" fill="#BBB"/></g>
+    <g id="xbtn"><circle r="11" fill="#E8692C" stroke="#fff" stroke-width="2"/><path d="M-4.5 -4.5 L4.5 4.5 M4.5 -4.5 L-4.5 4.5" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>
+    <g id="check"><circle r="12" fill="#3CD97A"/><path d="M-5.5 0 L-1.5 4.5 L6 -4.5" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="bolt"><path d="M3 -16 L-9 3 L-1 3 L-4 16 L9 -4 L1 -4 Z" fill="#FFD23F" stroke="#1A1A1A" stroke-width="1.6" stroke-linejoin="round"/></g>
+  </defs>
+</svg>
+
+<header>
+  <img src="../assets/logo.png" alt="" onerror="this.outerHTML='<div class=&quot;o&quot; style=&quot;font-size:20pt;font-weight:900&quot;>OLYMPUS MARS</div>'">
+  <h1>PEGASUS MISSION CONTROL</h1>
+  <p class="tag" data-t="tag"></p>
+  <div class="chips">
+    <span class="chip" data-t="chip1"></span><span class="chip" data-t="chip2"></span><span class="chip fill" data-t="chip3"></span>
+  </div>
+</header>
+
+<h2 data-t="hControls"></h2>
+<svg class="ctrl" viewBox="0 0 1200 352" aria-hidden="true">
+  <!-- Controller (centre x = 600). Callouts: straight lines ending in a dot on the button. -->
+  <g fill="#5A5A62">
+    <rect x="428" y="18" width="104" height="34" rx="12"/><rect x="668" y="18" width="104" height="34" rx="12"/>
+    <rect x="432" y="62" width="96" height="30" rx="10"/><rect x="672" y="62" width="96" height="30" rx="10"/>
+  </g>
+  <g font-weight="900" font-size="18" fill="#fff" text-anchor="middle">
+    <text x="480" y="41">L2</text><text x="720" y="41">R2</text><text x="480" y="83">L1</text><text x="720" y="83">R1</text>
+  </g>
+  <path d="M412 132 Q412 100 455 98 L745 98 Q788 100 788 132 L824 292 Q840 314 800 316 Q764 318 740 284 L708 250 L492 250 L460 284 Q436 318 400 316 Q360 314 376 292 Z"
+        fill="#3A3A40" stroke="#26262A" stroke-width="3"/>
+  <rect x="540" y="110" width="120" height="66" rx="9" fill="#26262A"/>
+  <g fill="#6A6A72"><rect x="446" y="160" width="22" height="58" rx="3"/><rect x="428" y="178" width="58" height="22" rx="3"/></g>
+  <g fill="#26262A"><circle cx="742" cy="158" r="14"/><circle cx="716" cy="184" r="14"/><circle cx="768" cy="184" r="14"/></g>
+  <circle cx="742" cy="212" r="17" fill="#E8692C"/><path d="M735 205 L749 219 M749 205 L735 219" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="520" cy="228" r="33" fill="#1A1A1D"/><circle cx="520" cy="228" r="21" fill="#6A6A72"/>
+  <circle cx="680" cy="228" r="33" fill="#1A1A1D"/><circle cx="680" cy="228" r="21" fill="#6A6A72"/>
+
+  <g stroke="#E8692C" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M250 35 H428"/><path d="M250 77 H432"/>
+    <path d="M950 35 H772"/><path d="M950 77 H768"/>
+    <path id="grabLine" d="M868 212 H768"/><circle cx="742" cy="212" r="26"/>
+    <path id="steerLine" d="M250 330 H520 V228"/><path id="armLine" d="M950 330 H680 V228"/>
+  </g>
+  <g fill="#E8692C" stroke="#fff" stroke-width="3">
+    <circle cx="436" cy="35" r="8"/><circle cx="440" cy="77" r="8"/><circle cx="764" cy="35" r="8"/><circle cx="760" cy="77" r="8"/>
+    <circle cx="520" cy="228" r="9"/><circle cx="680" cy="228" r="9"/>
+  </g>
+
+  <g class="lbl">
+    <rect class="key" x="10" y="17" width="64" height="36" rx="8"/><text class="key" x="42" y="43">L2</text>
+    <text class="what" x="84" y="44" data-t="cReverse"></text>
+    <rect class="key" x="10" y="59" width="64" height="36" rx="8"/><text class="key" x="42" y="85">L1</text>
+    <text class="what" x="84" y="86" data-t="cCrabL"></text>
+    <rect class="key" x="10" y="312" width="104" height="36" rx="8"/><text class="key" x="62" y="338">L-STICK</text>
+    <text class="what" x="124" y="339" data-t="cSteer"></text>
+
+    <rect class="key" x="1126" y="17" width="64" height="36" rx="8"/><text class="key" x="1158" y="43">R2</text>
+    <text class="what" x="1116" y="44" text-anchor="end" data-t="cForward"></text>
+    <rect class="key" x="1126" y="59" width="64" height="36" rx="8"/><text class="key" x="1158" y="85">R1</text>
+    <text class="what" x="1116" y="86" text-anchor="end" data-t="cCrabR"></text>
+    <circle cx="1170" cy="212" r="21" fill="#E8692C"/><path d="M1163 205 L1177 219 M1177 205 L1163 219" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+    <text class="what" x="1140" y="221" text-anchor="end" data-t="cGrab"></text>
+    <rect class="key" x="1086" y="312" width="104" height="36" rx="8"/><text class="key" x="1138" y="338">R-STICK</text>
+    <text class="what" x="1076" y="339" text-anchor="end" data-t="cArm"></text>
+  </g>
+</svg>
+<p class="note" data-t="cNote"></p>
+
+<h2 data-t="hMissions"></h2>
+<div class="missions">
+
+  <!-- 1. Sample return -->
+  <div class="m">
+    <h3><span data-t="m1t"></span><span class="pts" data-t="m1p"></span></h3>
+    <span class="first" data-t="first"></span>
+    <svg viewBox="0 0 400 190" aria-hidden="true">
+      <use href="#ground"/>
+      <!-- lander + drop zone -->
+      <g transform="translate(345 62)">
+        <path d="M-30 26 L-18 8 M30 26 L18 8 M-30 -22 L-18 -8 M30 -22 L18 -8" stroke="#999" stroke-width="4"/>
+        <rect x="-21" y="-17" width="42" height="34" rx="6" fill="#D8D8DC" stroke="#777" stroke-width="2"/>
+        <circle r="8" fill="#E8692C"/>
+      </g>
+      <circle cx="300" cy="150" r="38" fill="rgba(232,105,44,0.18)" stroke="#E8692C" stroke-width="3.5" stroke-dasharray="9 6"/>
+      <text x="300" y="157" text-anchor="middle" font-size="20" font-weight="900" fill="#E8692C">DROP</text>
+      <!-- samples -->
+      <circle cx="190" cy="58" r="24" fill="url(#glow)"/>
+      <path d="M190 46 L201 55 L197 69 L183 69 L179 55 Z" fill="#5FF2E0" stroke="#1D7F73" stroke-width="2"/>
+      <circle cx="70" cy="175" r="16" fill="url(#glow)" opacity="0.7"/><path d="M70 167 L77 173 L74 182 L66 182 L63 173 Z" fill="#FFD23F"/>
+      <circle cx="215" cy="170" r="16" fill="url(#glow)" opacity="0.7"/><path d="M215 162 L222 168 L219 177 L211 177 L208 168 Z" fill="#C77DFF"/>
+      <!-- paths -->
+      <path d="M100 98 Q130 70 162 62" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#ah)"/>
+      <path d="M212 70 Q262 82 280 112" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#ah)"/>
+      <use href="#rover" transform="translate(68 118) rotate(-35)"/>
+      <use href="#xbtn" transform="translate(212 34)"/>
+      <use href="#xbtn" transform="translate(342 118)"/>
+    </svg>
+    <p data-t="m1"></p>
+  </div>
+
+  <!-- 2. Probe -->
+  <div class="m">
+    <h3><span data-t="m2t"></span><span class="pts" data-t="m2p"></span></h3>
+    <svg viewBox="0 0 400 190" aria-hidden="true">
+      <use href="#ground"/>
+      <circle cx="270" cy="105" r="78" fill="rgba(255,255,255,0.07)" stroke="#fff" stroke-width="3" stroke-dasharray="10 7"/>
+      <circle cx="300" cy="100" r="26" fill="url(#glowG)"/>
+      <text x="300" y="109" text-anchor="middle" font-size="26" font-weight="900" fill="#fff" opacity="0.85">?</text>
+      <!-- beeps -->
+      <g fill="none" stroke="#3CD97A" stroke-width="3.5" stroke-linecap="round">
+        <path d="M247 98 Q254 110 247 122"/><path d="M257 90 Q268 110 257 130" opacity="0.7"/><path d="M267 82 Q282 110 267 138" opacity="0.4"/>
+      </g>
+      <!-- arm + probe -->
+      <polyline points="132,132 182,96 230,110" fill="none" stroke="#C9C9CF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="182" cy="96" r="5" fill="#E8692C"/>
+      <rect x="224" y="100" width="14" height="22" rx="6" fill="#FFD23F" stroke="#7A5A00" stroke-width="2"/>
+      <use href="#rover" transform="translate(110 140) rotate(-15)"/>
+      <!-- signal meter -->
+      <g transform="translate(14 14)">
+        <rect width="150" height="44" rx="8" fill="#141417" stroke="#3CD97A" stroke-width="2.5"/>
+        <text x="12" y="28" font-size="15" font-weight="900" fill="#3CD97A" data-t="signal"></text>
+        <g fill="#3CD97A"><rect x="94" y="28" width="7" height="8"/><rect x="104" y="23" width="7" height="13"/><rect x="114" y="18" width="7" height="18"/><rect x="124" y="13" width="7" height="23"/></g>
+        <rect x="134" y="8" width="7" height="28" fill="#3A3A40"/>
+      </g>
+      <use href="#xbtn" transform="translate(232 76)"/>
+    </svg>
+    <p data-t="m2"></p>
+  </div>
+
+  <!-- 3. Navigation -->
+  <div class="m">
+    <h3><span data-t="m3t"></span><span class="pts" data-t="m3p"></span></h3>
+    <svg viewBox="0 0 400 190" aria-hidden="true">
+      <use href="#ground"/>
+      <g fill="none" stroke="#E8692C" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M70 92 L86 108 L70 124"/><path d="M96 92 L112 108 L96 124" opacity="0.75"/><path d="M122 92 L138 108 L122 124" opacity="0.5"/>
+      </g>
+      <rect x="160" y="58" width="104" height="100" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="9 6"/>
+      <g fill="#1C1C1F" stroke="#E8692C" stroke-width="4"><circle cx="212" cy="32" r="11"/><circle cx="212" cy="176" r="11"/></g>
+      <circle cx="232" cy="22" r="11" fill="#E8692C"/><text x="232" y="28" text-anchor="middle" font-size="15" font-weight="900" fill="#fff">1</text>
+      <!-- camera cone -->
+      <path d="M232 104 L318 80 L318 136 Z" fill="#FFF3A0" opacity="0.28"/>
+      <use href="#rover" transform="translate(212 108)"/>
+      <!-- ArUco board + detection -->
+      <rect x="318" y="80" width="56" height="56" fill="#fff"/>
+      <g fill="#111"><rect x="323" y="85" width="46" height="46"/></g>
+      <g fill="#fff"><rect x="332" y="94" width="10" height="10"/><rect x="342" y="94" width="10" height="10"/><rect x="342" y="104" width="10" height="10"/>
+        <rect x="352" y="104" width="8" height="18"/><rect x="332" y="114" width="10" height="8"/></g>
+      <rect x="313" y="75" width="66" height="66" fill="none" stroke="#3CD97A" stroke-width="3.5"/>
+      <text x="346" y="68" text-anchor="middle" font-size="15" font-weight="800" fill="#3CD97A" font-family="Consolas, monospace">id=23</text>
+      <use href="#check" transform="translate(378 146)"/>
+      <!-- STOP -->
+      <g transform="translate(105 45)">
+        <path d="M-10 -24 L10 -24 L24 -10 L24 10 L10 24 L-10 24 L-24 10 L-24 -10 Z" fill="#E8402C" stroke="#fff" stroke-width="3"/>
+        <text y="6" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">STOP</text>
+      </g>
+    </svg>
+    <p data-t="m3"></p>
+  </div>
+
+  <!-- 4. Repair panel -->
+  <div class="m">
+    <h3><span data-t="m4t"></span><span class="pts" data-t="m4p"></span></h3>
+    <svg viewBox="0 0 400 190" aria-hidden="true">
+      <use href="#ground"/>
+      <!-- panel -->
+      <rect x="318" y="8" width="68" height="176" rx="8" fill="#232327" stroke="#555" stroke-width="3"/>
+      <g fill="none" stroke-width="3.5"><rect x="330" y="20" width="44" height="26" stroke="#FFD23F"/><rect x="330" y="58" width="44" height="26" stroke="#4FA3FF"/><rect x="330" y="96" width="44" height="26" stroke="#E8402C"/></g>
+      <use href="#fuse" transform="translate(352 33)" fill="#FFD23F"/>
+      <use href="#fuse" transform="translate(352 109)" fill="#E8402C"/>
+      <circle cx="352" cy="148" r="15" fill="#E8402C" stroke="#fff" stroke-width="3"/>
+      <text x="352" y="177" text-anchor="middle" font-size="11" font-weight="900" fill="#fff">MASTER</text>
+      <!-- blown fuse (leave it!) -->
+      <g transform="translate(90 158)">
+        <use href="#fuse" fill="#4FA3FF"/>
+        <ellipse rx="9" ry="7" fill="#111" opacity="0.85"/>
+        <circle r="20" fill="none" stroke="#E8402C" stroke-width="4"/><path d="M-14 -14 L14 14" stroke="#E8402C" stroke-width="4"/>
+      </g>
+      <!-- arm carrying the good blue fuse -->
+      <polyline points="190,104 240,62 290,72" fill="none" stroke="#C9C9CF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="240" cy="62" r="5" fill="#E8692C"/>
+      <use href="#fuse" transform="translate(296 72)" fill="#4FA3FF"/>
+      <path d="M300 56 Q316 44 328 62" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+      <use href="#rover" transform="translate(168 118) rotate(-20)"/>
+      <use href="#xbtn" transform="translate(296 96)"/>
+      <use href="#xbtn" transform="translate(305 148)"/>
+    </svg>
+    <p data-t="m4"></p>
+  </div>
+</div>
+
+<div class="tips">
+  <div class="tip">
+    <svg viewBox="-30 -30 60 60"><rect x="-26" y="-18" width="52" height="36" rx="3" fill="#1F4E9E" stroke="#7FA8E8" stroke-width="2"/>
+      <path d="M-9 -18 V18 M9 -18 V18 M-26 0 H26" stroke="#7FA8E8" stroke-width="1.5"/><use href="#bolt" transform="scale(1.25)"/></svg>
+    <span data-t="t1"></span>
+  </div>
+  <div class="tip">
+    <svg viewBox="-30 -30 60 60"><circle cx="8" cy="10" r="18" fill="#3A1A10" stroke="#8A4A2A" stroke-width="3"/>
+      <path d="M-24 -6 L-14 -22 L2 -20 L6 -6 L-6 4 L-20 2 Z" fill="#8E8E96" stroke="#55555C" stroke-width="2"/>
+      <path d="M16 -26 L28 -4 L4 -4 Z" fill="#FFD23F" stroke="#1A1A1A" stroke-width="1.5"/><text x="16" y="-8" text-anchor="middle" font-size="14" font-weight="900" fill="#111">!</text></svg>
+    <span data-t="t2"></span>
+  </div>
+  <div class="tip">
+    <svg viewBox="-30 -30 60 60"><path d="M-22 -16 L24 0 L-22 16 L-12 0 Z" fill="#E8692C"/></svg>
+    <span data-t="t3"></span>
+  </div>
+  <div class="tip">
+    <svg viewBox="-30 -30 60 60"><circle cy="4" r="22" fill="none" stroke="#3CD97A" stroke-width="4"/><rect x="-5" y="-26" width="10" height="7" fill="#3CD97A"/>
+      <path d="M0 4 L0 -10 M0 4 L10 10" stroke="#1A1A1A" stroke-width="4" stroke-linecap="round"/></svg>
+    <span data-t="t4"></span>
+  </div>
+</div>
+
+<footer>
+  <span class="hard"><span class="badge" data-t="hardBadge"></span><span data-t="hard"></span></span>
+  <span data-t="foot"></span>
+</footer>
+
+<script>
+const TEXT = {
+  en: {
+    tag: 'Drive our Mars rover Pegasus and complete its missions!',
+    chip1: '2 MINUTES', chip2: '4 MISSIONS', chip3: 'TOP 10',
+    hControls: 'Controls',
+    cForward: 'Drive', cReverse: 'Reverse', cSteer: 'Steer',
+    cCrabL: 'Sideways', cCrabR: 'Sideways', cArm: 'Move the arm', cGrab: 'Grab / drop / press',
+    cNote: 'The game explains every mission first – the timer waits for you.',
+    hMissions: 'The missions',
+    first: 'FIRST',
+    m1t: 'Sample return', m1p: '100 each',
+    m1: 'Grab the glowing samples, drop them at the lander.',
+    m2t: 'Probe placement', m2p: 'up to 250', signal: 'SIGNAL',
+    m2: 'Follow the signal. Drop the probe where it is strongest.',
+    m3t: 'Navigation', m3p: '100 per gate',
+    m3: 'Stop in gates 1, 2, 3 facing the marker. Hold still!',
+    m4t: 'Repair panel', m4p: '50 per fuse + 150',
+    m4: 'Right colour in each slot – not the burnt one! Then press MASTER.',
+    t1: 'Low battery? Go to a solar pad',
+    t2: 'Rocks and craters = damage',
+    t3: 'Follow the orange arrow',
+    t4: 'Finish early = time bonus',
+    hardBadge: 'HARD ×1.5', hard: 'Lidar only, in the dark. For experts!',
+    foot: 'Ask us about the real rover!',
+  },
+  // NL: to be checked by a native speaker
+  nl: {
+    tag: 'Bestuur onze Marsrover Pegasus en voltooi de missies!',
+    chip1: '2 MINUTEN', chip2: '4 MISSIES', chip3: 'TOP 10',
+    hControls: 'Besturing',
+    cForward: 'Rijden', cReverse: 'Achteruit', cSteer: 'Sturen',
+    cCrabL: 'Zijwaarts', cCrabR: 'Zijwaarts', cArm: 'Arm bewegen', cGrab: 'Pakken / loslaten / drukken',
+    cNote: 'De game legt elke missie eerst uit – de tijd wacht op jou.',
+    hMissions: 'De missies',
+    first: 'EERST',
+    m1t: 'Stalen terugbrengen', m1p: '100 per staal',
+    m1: 'Pak de oplichtende stalen, leg ze bij de lander.',
+    m2t: 'Sonde plaatsen', m2p: 'tot 250', signal: 'SIGNAAL',
+    m2: 'Volg het signaal. Laat de sonde los waar het het sterkst is.',
+    m3t: 'Navigatie', m3p: '100 per poort',
+    m3: 'Stop in poort 1, 2, 3 met de camera naar de marker. Stilstaan!',
+    m4t: 'Paneel herstellen', m4p: '50 per zekering + 150',
+    m4: 'Juiste kleur in elk slot – niet de verbrande! Druk dan op MASTER.',
+    t1: 'Batterij leeg? Naar een zonnepaneel',
+    t2: 'Rotsen en kraters = schade',
+    t3: 'Volg de oranje pijl',
+    t4: 'Vroeg klaar = bonus',
+    hardBadge: 'MOEILIJK ×1,5', hard: 'Alleen lidar, in het donker. Voor experts!',
+    foot: 'Vraag ons naar de echte rover!',
+  },
+};
+const lang = location.hash === '#nl' ? 'nl' : 'en';
+document.documentElement.lang = lang;
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = TEXT[lang][el.dataset.t];
+// The X callout line starts just left of its label (the Dutch label is longer)
+// Callout lines start just next to their label; a label too long for its space gets a smaller font
+function fitLabel(key, minX) {
+  const el = document.querySelector(`[data-t=${key}]`);
+  const b = el.getBBox();
+  if (b.x < minX) el.style.fontSize = `${26 * (b.x + b.width - minX) / b.width}px`;
+  return el.getBBox();
+}
+const grab = fitLabel('cGrab', 850), arm = fitLabel('cArm', 720), steer = document.querySelector('[data-t=cSteer]').getBBox();
+document.getElementById('grabLine').setAttribute('d', `M${Math.round(grab.x - 16)} 212 H768`);
+document.getElementById('armLine').setAttribute('d', `M${Math.round(arm.x - 16)} 330 H680 V228`);
+document.getElementById('steerLine').setAttribute('d', `M${Math.round(steer.x + steer.width + 16)} 330 H520 V228`);
+</script>
+</body>
+</html>

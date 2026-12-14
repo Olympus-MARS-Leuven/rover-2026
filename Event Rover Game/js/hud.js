@@ -134,14 +134,14 @@ const Hud = (() => {
   }
 
   // Signal meter under the objective (probe search)
-  function meterRender(m, time) {
+  function meterRender(m, time, y) {
     if (!m) return;
     const ctx = Render.ctx;
-    const pw = 560, x0 = W / 2 - pw / 2, y0 = 238;
+    const pw = 380, x0 = 20, y0 = y - 22;
     Render.panel(x0, y0, pw, 58, { border: C.good });
-    Render.text(m.label, x0 + 22, y0 + 30, { size: 24, weight: '800', color: C.good, align: 'left' });
+    Render.text(m.label, x0 + 18, y0 + 30, { size: 22, weight: '800', color: C.good, align: 'left' });
     const n = m.steps, lit = Math.round(m.value * n);
-    const bx = x0 + 150, bw = pw - 172, gap = 4, cw = (bw - gap * (n - 1)) / n;
+    const bx = x0 + 132, bw = pw - 150, gap = 4, cw = (bw - gap * (n - 1)) / n;
     for (let i = 0; i < n; i++) {
       const on = i < lit;
       const k = i / (n - 1);
@@ -151,57 +151,99 @@ const Hud = (() => {
     }
   }
 
-  function objective(mission, holding) {
-    if (!mission) return;
+  // Current objective: a compact panel in the left column (in the middle it hid the samples).
+  // Returns the y for the next panel.
+  function objective(mission, holding, y) {
+    if (!mission) return y;
     if (mission !== lastMission) { lastMission = mission; missionFlash = 2.5; }
     const ctx = Render.ctx;
+    const x0 = 20, pw = 380, pad = 18;
     const title = `${t(mission.titleKey)}  ${mission.progress()}`;
-    const hint = mission.hint(holding);
+    const lines = Render.wrap(mission.hint(holding), pw - pad * 2, { size: 22, weight: '600' }).slice(0, 4);
     const dots = mission.hudDots || [];
-    ctx.font = Render.font(30, { weight: '500' });
-    const wHint = ctx.measureText(hint).width;
-    ctx.font = Render.font(36, { weight: '800' });
-    const extra = dots.length ? dots.length * 44 + 20 : 0;
-    const wTitle = ctx.measureText(title).width + extra;
-    const pw = Math.max(wHint, wTitle) + 80;
-
-    ctx.save();
-    if (missionFlash > 0) {
-      const k = 1 + 0.06 * Math.max(0, Math.sin(missionFlash * 8)) * (missionFlash / 2.5);
-      ctx.translate(W / 2, 174);
-      ctx.scale(k, k);
-      ctx.translate(-W / 2, -174);
-    }
-    Render.panel(W / 2 - pw / 2, 122, pw, 104, {
-      border: C.orange, lineWidth: missionFlash > 0 && Math.sin(missionFlash * 12) > 0 ? 6 : 2,
-    });
-    const titleX = W / 2 - extra / 2;
-    Render.text(title, titleX, 152, { size: 36, weight: '800', color: C.orange });
-    // Sequence dots (repair panel)
-    ctx.font = Render.font(36, { weight: '800' });
-    let dx = titleX + ctx.measureText(title).width / 2 + 40;
-    for (const d of dots) {
-      ctx.globalAlpha = d.state === 'done' ? 0.3 : 1;
-      ctx.fillStyle = d.color;
-      ctx.fillRect(dx - 15, 137, 30, 30);
-      ctx.globalAlpha = 1;
-      if (d.state === 'next') {
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(dx - 19, 133, 38, 38);
+    const top = y - 22;
+    const ph = 52 + lines.length * 28 + (dots.length ? 40 : 0) + 6;
+    const flash = missionFlash > 0 && Math.sin(missionFlash * 12) > 0;
+    Render.panel(x0, top, pw, ph, { border: C.orange, lineWidth: flash ? 5 : 2 });
+    Render.text(title, x0 + pad, top + 26, { size: 26, weight: '800', color: C.orange, align: 'left', maxWidth: pw - pad * 2 });
+    let ly = top + 62;
+    if (dots.length) {
+      // Sequence dots (repair panel)
+      let dx = x0 + pad + 15;
+      for (const d of dots) {
+        ctx.globalAlpha = d.state === 'done' ? 0.3 : 1;
+        ctx.fillStyle = d.color;
+        ctx.fillRect(dx - 13, ly - 13, 26, 26);
+        ctx.globalAlpha = 1;
+        if (d.state === 'next') {
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(dx - 17, ly - 17, 34, 34);
+        }
+        dx += 40;
       }
-      dx += 44;
+      ly += 40;
     }
-    Render.text(hint, W / 2, 196, { size: 30, weight: '500' });
-    ctx.restore();
+    lines.forEach((ln, k) => Render.text(ln, x0 + pad, ly + k * 28, { size: 22, weight: '600', align: 'left' }));
+    return top + ph + 34;
   }
 
-  // Safe area for the arrow: below the top HUD, above the hint bar
-  const SAFE = { x0: 70, x1: W - 70, y0: 290, y1: H - 120 };
+  // Low / empty battery: a big warning near the top of the screen + a blue arrow (or ring) to the
+  // nearest solar pad. While charging: "CHARGING – stay still".
+  function batteryAlert(rover, time) {
+    const B = CONFIG.BATTERY;
+    const ctx = Render.ctx;
+    if (rover.charging) {
+      if (rover.battery > 95) return;
+      Render.panel(W / 2 - 300, 128, 600, 64, { border: C.good, lineWidth: 3 });
+      World.drawBolt(ctx, W / 2 - 250, 160, 40);
+      Render.text(t('chargingStay').replace('{n}', Math.floor(rover.battery)), W / 2 + 20, 160, { size: 30, weight: '800', color: C.good });
+      return;
+    }
+    if (rover.battery >= B.LOW && !rover.lowPower) return;
+
+    const empty = rover.lowPower || rover.battery < 1;
+    const blink = Math.sin(time * 7) > 0;
+    const col = empty ? C.bad : C.orange;
+    const pw = 900, ph = 124, x0 = W / 2 - pw / 2, y0 = 126;
+    Render.panel(x0, y0, pw, ph, { fill: 'rgba(20,8,6,0.88)', border: blink ? col : '#5A2A20', lineWidth: 5 });
+    // Battery icon with the remaining level
+    const bx = x0 + 40, by = y0 + 36, bw = 92, bh = 52;
+    ctx.strokeStyle = col; ctx.lineWidth = 5;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = col;
+    ctx.fillRect(bx + bw, by + bh * 0.3, 9, bh * 0.4);
+    const lvl = Math.max(0.06, rover.battery / 100);
+    if (blink || !empty) ctx.fillRect(bx + 6, by + 6, (bw - 12) * lvl, bh - 12);
+    Render.text(t(empty ? 'batteryEmptyTitle' : 'batteryLowTitle'), x0 + 170, y0 + 44, { size: 40, weight: '900', color: col, align: 'left', maxWidth: pw - 270 });
+    Render.text(t('batteryGoCharge'), x0 + 170, y0 + 92, { size: 27, weight: '700', align: 'left', maxWidth: pw - 270 });
+    World.drawBolt(ctx, x0 + pw - 50, y0 + ph / 2, 60);
+
+    // Where to go: the nearest solar pad
+    let pad = null, best = Infinity;
+    for (const p of World.data.pads) {
+      const d = Math.hypot(p.x - rover.x, p.y - rover.y);
+      if (d < best) { best = d; pad = p; }
+    }
+    if (!pad) return;
+    const sp = Camera.worldToScreen(pad.x, pad.y);
+    if (onScreen(sp)) {
+      const r = 110 + Math.sin(time * 6) * 10;
+      ctx.strokeStyle = '#4FA3FF';
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      arrow(pad, rover, time, '#4FA3FF', true);
+    }
+  }
+
+  // Safe area for the arrow: below the timer, above the hint bar (and not over the left panels, see arrow())
+  const SAFE = { x0: 70, x1: W - 70, y0: 160, y1: H - 120 };
   function onScreen(p) { return p.x > SAFE.x0 && p.x < SAFE.x1 && p.y > SAFE.y0 && p.y < SAFE.y1; }
 
   // Arrow at the screen edge pointing to an off-screen target, with the distance
-  function arrow(target, rover, time) {
+  // color / bolt: the solar pad arrow (low battery) is blue with a power sign
+  function arrow(target, rover, time, color = C.orange, bolt = false) {
     if (!target) return;
     const tp = Camera.worldToScreen(target.x, target.y);
     if (onScreen(tp)) return;
@@ -212,7 +254,9 @@ const Hud = (() => {
     const dx = Math.cos(ang), dy = Math.sin(ang);
     const hw = (SAFE.x1 - SAFE.x0) / 2, hh = (SAFE.y1 - SAFE.y0) / 2;
     const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
-    const ax = cx + dx * k * 0.98, ay = cy + dy * k * 0.98;
+    let ax = cx + dx * k * 0.98;
+    const ay = cy + dy * k * 0.98;
+    if (ax < 440 && ay < 560) ax = 440;   // keep clear of the battery / objective panels
     const pulse = 1 + Math.sin(time * 6) * 0.08;
 
     const ctx = Render.ctx;
@@ -220,7 +264,7 @@ const Hud = (() => {
     ctx.translate(ax, ay);
     ctx.rotate(ang);
     ctx.scale(pulse, pulse);
-    ctx.fillStyle = C.orange;
+    ctx.fillStyle = color;
     ctx.strokeStyle = '#000';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -229,6 +273,7 @@ const Hud = (() => {
     ctx.stroke();
     ctx.fill();
     ctx.restore();
+    if (bolt) World.drawBolt(ctx, ax - dx * 62, ay - dy * 62 - 36, 30);
 
     const meters = Math.round(Math.hypot(target.x - rover.x, target.y - rover.y) / CONFIG.PX_PER_METER);
     Render.text(`${meters} m`, ax - dx * 62, ay - dy * 52, { size: 28, weight: '800', mono: true });
@@ -268,7 +313,7 @@ const Hud = (() => {
       Render.panel(20, 116, 380, h, { border: lines[0][2] });
       y = 116 + 6 + 18;
       for (const [text, size, color, alpha] of lines) {
-        Render.text(text, 36, y, { size, weight: '800', color, align: 'left', alpha });
+        Render.text(text, 36, y, { size, weight: '800', color, align: 'left', alpha, maxWidth: 348 });
         y += 36;
       }
       y += 26;
@@ -277,15 +322,16 @@ const Hud = (() => {
   }
 
   function lidarLabel(y, hard, dust, time) {
-    if (!hard) return;
+    if (!hard) return y;
     if (dust > 0.05) {
       const blink = Math.floor(time * 3) % 2 === 0;
       Render.panel(20, y - 22, 380, 44, { border: blink ? C.orange : C.panelBorder });
       Render.text(t('dustLabel'), 36, y, { size: 19, weight: '800', color: blink ? C.orange : C.text, align: 'left' });
-      return;
+      return y + 56;
     }
     Render.panel(20, y - 22, 380, 44, { border: C.good });
     Render.text(t('hardLabel'), 40, y, { size: 22, weight: '800', color: C.good, align: 'left' });
+    return y + 56;
   }
 
   function minimap(rover, view, markers, time, hard) {
@@ -404,10 +450,14 @@ const Hud = (() => {
     score(info.score);
     let y = battery(info.rover, info.time);
     y = integrity(info.rover, y, info.time);
-    lidarLabel(y, info.hard, info.dust || 0, info.time);
-    objective(info.mission, info.holding);
-    meterRender(info.meter, info.time);
+    y = lidarLabel(y, info.hard, info.dust || 0, info.time);
+    y = objective(info.mission, info.holding, y);
+    meterRender(info.meter, info.time, y);
+    // Keep the arrows below the battery warning while it shows
+    const r = info.rover;
+    SAFE.y0 = (r.charging && r.battery <= 95) || r.lowPower || r.battery < CONFIG.BATTERY.LOW ? 290 : 160;
     arrow(info.target, info.rover, info.time);
+    batteryAlert(info.rover, info.time);
     minimap(info.rover, info.view, info.markers, info.time, info.hard);
     hints(info);
     bannerRender();

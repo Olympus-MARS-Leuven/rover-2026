@@ -64,7 +64,7 @@ function updateGame(dt) {
 
   // Idle on any non-playing screen -> attract mode
   if (Game.state !== 'PLAYING' && Game.state !== 'ATTRACT' &&
-      Input.idleSeconds() >= CONFIG.ATTRACT_IDLE) {
+      Input.idleSeconds() >= (Game.state === 'HOW_TO' ? CONFIG.HOWTO_IDLE : CONFIG.ATTRACT_IDLE)) {
     const st = Game.states[Game.state];
     if (st.onIdleExit) st.onIdleExit(Game);
     Game.setState('ATTRACT');

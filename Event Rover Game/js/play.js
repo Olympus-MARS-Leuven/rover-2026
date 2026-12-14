@@ -16,7 +16,8 @@ const Play = (() => {
   let wasCharging = false;
   let lastSecond = 0;        // for the last-10-seconds ticks
   let lastSweep = 0;         // lidar sweep tick
-  const storm = { at: Infinity, warned: false };   // hard mode dust storm (seconds into the turn)
+  const storm = { at: Infinity, warned: false };
+  let briefed = null;        // the mission whose briefing was already shown   // hard mode dust storm (seconds into the turn)
 
   const hooks = {
     holding: false,
@@ -61,6 +62,8 @@ const Play = (() => {
     beepTimer = 0;
     wasCharging = false;
     lastSecond = Math.ceil(timeLeft);
+    briefed = Missions.current;   // its briefing was shown during the countdown
+    Briefing.stop();
     game.score = 0;
     Sound.play('go');
     if (Settings.hard) {
@@ -98,6 +101,7 @@ const Play = (() => {
     game.lastRun.qualifies = Leaderboard.qualifies(game.lastRun.total);
     game.lastRun.newBest = Leaderboard.isBest(game.lastRun.total);
     Lidar.set(false);
+    Briefing.stop();
     Sound.setEngine(0, false);
     game.score = game.lastRun.total;
     game.setState('RESULTS');
@@ -165,6 +169,14 @@ const Play = (() => {
 
     if (p.pause) { paused = true; pauseReason = 'menu'; pauseIndex = 0; return; }
 
+    // Between missions: the timer stops while "MISSION COMPLETE" and the next briefing show
+    if (Briefing.update(dt, p.confirm)) {
+      Hud.update(dt);
+      Effects.update(dt);
+      Camera.update(dt, Rover.state);
+      return;
+    }
+
     timeLeft -= dt;
     if (timeLeft <= 0) {
       timeLeft = 0;
@@ -183,6 +195,12 @@ const Play = (() => {
     if (p.confirm) Sound.play(Arm.action());
     Rover.updateBattery(dt, Arm.state.moving);
     Missions.update(dt);
+    if (!Missions.allDone && Missions.current && Missions.current !== briefed) {
+      briefed = Missions.current;
+      const done = Missions.state.completed.length;
+      Briefing.start(briefed, done + 1, Missions.state.total, CONFIG.BRIEFING.AFTER_COMPLETE);
+      r.v = 0;   // the rover waits
+    }
 
     // All missions done: the turn ends early with a time bonus
     if (Missions.allDone) {
@@ -298,6 +316,8 @@ const Play = (() => {
       Render.text(t('go'), W / 2, H / 2, { size: 260 + f * 120, weight: '900', color: C.orange, alpha: 1 - f });
     }
 
+    Briefing.render(game.time);
+
     // Overlays
     if (paused || stillThere) {
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
@@ -323,5 +343,5 @@ const Play = (() => {
     }
   }
 
-  return { prepare, enter, update, render, renderScene, onDisconnect };
+  return { prepare, enter, update, render, renderScene, onDisconnect, get timeLeft() { return timeLeft; } };
 })();

@@ -57,7 +57,13 @@ const Render = (() => {
   }
 
   function text(str, x, y, opts = {}) {
-    ctx.font = font(opts.size || 32, opts);
+    let size = opts.size || 32;
+    ctx.font = font(size, opts);
+    // opts.maxWidth: shrink the font until the text fits (long Dutch strings)
+    while (opts.maxWidth && size > 14 && ctx.measureText(String(str)).width > opts.maxWidth) {
+      size -= 2;
+      ctx.font = font(size, opts);
+    }
     ctx.fillStyle = opts.color || CONFIG.COLORS.text;
     ctx.textAlign = opts.align || 'center';
     ctx.textBaseline = opts.baseline || 'middle';
@@ -122,8 +128,21 @@ const Render = (() => {
     }
   }
 
+  // Split text into lines no wider than maxW at the given font options
+  function wrap(str, maxW, opts = {}) {
+    ctx.font = font(opts.size || 32, opts);
+    const lines = [];
+    let line = '';
+    for (const word of String(str).split(' ')) {
+      const test = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(test).width > maxW) { lines.push(line); line = word; } else line = test;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
   return {
-    init, resize, begin, end, text, font, panel, roundRect, drawLogo, backdrop, W, H,
+    init, resize, begin, end, text, wrap, font, panel, roundRect, drawLogo, backdrop, W, H,
     get ctx() { return ctx; },
     get canvas() { return canvas; },
     get scale() { return scale; },

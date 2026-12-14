@@ -18,12 +18,13 @@ No install, no internet: open `index.html` in Chrome.
 - Connect the PS4 controller with a **USB cable** (no Bluetooth drop-outs, no empty battery). Press X once so Chrome sees it.
 - Windows: set screen and sleep to **Never** while plugged in; plug in the laptop charger; turn off notifications.
 - **Test one full turn before visitors arrive.**
+- Print the A4 posters for the stand (best in colour): `poster/Pegasus-poster-en.pdf` and `poster/Pegasus-poster-nl.pdf`.
 
 ## Controls
 
 | Action | PS4 | Keyboard |
 |---|---|---|
-| Drive forward / reverse | R2 / L2 | W / S |
+| Drive forward / reverse (same speed) | R2 / L2 | W / S |
 | Steer (4-wheel steering) | Left stick | A / D |
 | Crab sideways | L1 / R1 | Q / E |
 | Move the arm | Right stick | Arrow keys |
@@ -36,6 +37,8 @@ No install, no internet: open `index.html` in Chrome.
 ## How a turn works
 
 One turn = 2:00 and one fixed run of 4 missions: **Sample Return** first, then the other 3 in random order.
+The how-to screen (controller) has no timer: press X when ready. Before each mission **the timer stops** and a card
+explains the mission in 3 steps (closes after 9 s, or press X to skip). During play the objective is in the left column.
 Few players finish all 4; finishing early gives a time bonus.
 
 1. **Sample Return** – bring 3 samples, one at a time, to the drop zone at the lander. 100 each.
@@ -93,11 +96,25 @@ js/lidar.js           lidar: scan point cloud + dust storm (hard mode), simple d
 js/effects.js         wheel tracks, dust, debris / sparkle / confetti particles
 js/missions.js        the 4 missions (one fixed run per turn)
 js/hud.js             timer, score, battery, integrity, objective + arrow, signal meter, minimap
+js/briefing.js        mission briefing card (timer stopped, X skips)
+js/briefanim.js       looping mini-animations on the briefing cards
 js/play.js            the PLAYING state
-js/leaderboard.js     top 10
+js/leaderboard.js     top 10 (one line per name, best score kept)
 js/attract.js         AI rover for attract mode
 js/screens.js         title, how-to, countdown, results, name entry, leaderboard, attract
 js/admin.js           hidden staff leaderboard reset (any non-playing screen)
 js/main.js            game loop + state machine
 assets/logo.png
 ```
+
+## Posters
+
+`poster/poster.html` is the source of the A4 stand posters (controller, 4 illustrated missions, tips; white background for printing, Olympus MARS orange,
+all drawings are inline SVG). To change the text, edit the
+`TEXT` block at the bottom, then rebuild the PDFs (Chrome must be closed or use a separate profile):
+
+```
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --allow-file-access-from-files --no-pdf-header-footer --print-to-pdf="%CD%\poster\Pegasus-poster-en.pdf" "file:///%CD:\=/%/poster/poster.html#en"
+```
+
+(same with `nl`). Or open `poster.html#nl` in Chrome and print to PDF (A4, no margins, background graphics on).
