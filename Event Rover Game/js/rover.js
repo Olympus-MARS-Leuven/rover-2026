@@ -88,6 +88,7 @@ const Rover = (() => {
   }
 
   function damage(amount, hooks) {
+    amount *= hooks.damageFactor || 1;
     if (amount < 0.5) return;
     s.integrity = Math.max(0, s.integrity - amount);
     if (hooks.damage) hooks.damage(amount);

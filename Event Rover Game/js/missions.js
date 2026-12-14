@@ -265,12 +265,13 @@ const Missions = (() => {
   }
 
   // Does a gate fit here? Posts and the whole gate area must be free, far from other gates.
-  function gateFits(x, y, dir, gates, spacing) {
+  function gateFits(x, y, dir, gates, spacing, loose = false) {
     const half = M.NAV_GATE_WIDTH / 2;
-    if (!World.isFree(x, y, half + 60)) return false;
+    // loose: less free room around the gate (last resort on very crowded hard-mode maps)
+    if (!World.isFree(x, y, half + (loose ? 14 : 60))) return false;
     const px = -Math.sin(dir) * half, py = Math.cos(dir) * half;
-    if (!World.isFree(x + px, y + py, M.NAV_POST_RADIUS + 30)) return false;
-    if (!World.isFree(x - px, y - py, M.NAV_POST_RADIUS + 30)) return false;
+    if (!World.isFree(x + px, y + py, M.NAV_POST_RADIUS + (loose ? 15 : 30))) return false;
+    if (!World.isFree(x - px, y - py, M.NAV_POST_RADIUS + (loose ? 15 : 30))) return false;
     return gates.every((g) => dist(x, y, g.x, g.y) >= spacing);
   }
 
@@ -295,11 +296,11 @@ const Missions = (() => {
       if (fallback) return fallback;
     }
     // Last resort: anywhere on the map
-    for (const spacing of [M.NAV_SPACING, M.NAV_GATE_WIDTH + 150]) {
+    for (const [spacing, loose] of [[M.NAV_SPACING, false], [M.NAV_GATE_WIDTH + 150, false], [M.NAV_GATE_WIDTH + 150, true]]) {
       for (let tries = 0; tries < 4000; tries++) {
-        const x = 300 + Math.random() * (World.W - 600), y = 300 + Math.random() * (World.H - 600);
+        const x = 250 + Math.random() * (World.W - 500), y = 250 + Math.random() * (World.H - 500);
         const dir = Math.random() * Math.PI * 2;
-        if (gateFits(x, y, dir, gates, spacing)) return { x, y, dir };
+        if (gateFits(x, y, dir, gates, spacing, loose)) return { x, y, dir };
       }
     }
     return null;

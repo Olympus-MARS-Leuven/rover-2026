@@ -111,6 +111,10 @@ const Sound = (() => {
       tone(55, 1.0, { type: 'sine', vol: 0.25, delay: 1.2 });
     },
     signal: (k) => tone(500 + 1100 * (k || 0), 0.05, { type: 'sine', vol: 0.06 + 0.08 * (k || 0) }),
+    storm: () => {
+      for (let i = 0; i < 6; i++) noise(0.9, { vol: 0.16, filterFreq: 400 + i * 120, delay: i * 0.4 });
+      tone(180, 0.5, { type: 'sawtooth', vol: 0.06, slideTo: 90 });
+    },
     damage: () => tone(220, 0.12, { type: 'sawtooth', vol: 0.08, slideTo: 120 }),
     modeSwitch: () => notes([520, 780], 0.05, { type: 'square', vol: 0.08, dur: 0.06 }),
     timeTick: () => tone(1000, 0.05, { type: 'square', vol: 0.08 }),

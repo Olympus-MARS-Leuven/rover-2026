@@ -122,11 +122,13 @@ const Hud = (() => {
       size: 20, weight: '800', color: rover.damaged ? C.bad : C.textDim, align: 'left',
       alpha: rover.damaged && Math.sin(time * 6) < -0.3 ? 0.4 : 1,
     });
-    const bx = 196, bw = 120;
-    ctx.fillStyle = '#222';
-    ctx.fillRect(bx, top + 18, bw, 20);
-    ctx.fillStyle = col;
-    ctx.fillRect(bx + 2, top + 20, (bw - 4) * pct / 100, 16);
+    if (!rover.damaged) {   // the "DAMAGED – SLOW" label needs the space
+      const bx = 196, bw = 120;
+      ctx.fillStyle = '#222';
+      ctx.fillRect(bx, top + 18, bw, 20);
+      ctx.fillStyle = col;
+      ctx.fillRect(bx + 2, top + 20, (bw - 4) * pct / 100, 16);
+    }
     Render.text(`${Math.round(pct)}%`, 380, top + 29, { size: 26, mono: true, weight: '800', align: 'right' });
     return y + 66;
   }
@@ -274,8 +276,14 @@ const Hud = (() => {
     return y;
   }
 
-  function lidarLabel(y, hard) {
+  function lidarLabel(y, hard, dust, time) {
     if (!hard) return;
+    if (dust > 0.05) {
+      const blink = Math.floor(time * 3) % 2 === 0;
+      Render.panel(20, y - 22, 380, 44, { border: blink ? C.orange : C.panelBorder });
+      Render.text(t('dustLabel'), 36, y, { size: 19, weight: '800', color: blink ? C.orange : C.text, align: 'left' });
+      return;
+    }
     Render.panel(20, y - 22, 380, 44, { border: C.good });
     Render.text(t('hardLabel'), 40, y, { size: 22, weight: '800', color: C.good, align: 'left' });
   }
@@ -396,7 +404,7 @@ const Hud = (() => {
     score(info.score);
     let y = battery(info.rover, info.time);
     y = integrity(info.rover, y, info.time);
-    lidarLabel(y, info.hard);
+    lidarLabel(y, info.hard, info.dust || 0, info.time);
     objective(info.mission, info.holding);
     meterRender(info.meter, info.time);
     arrow(info.target, info.rover, info.time);

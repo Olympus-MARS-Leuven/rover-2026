@@ -16,6 +16,7 @@ const Play = (() => {
   let wasCharging = false;
   let lastSecond = 0;        // for the last-10-seconds ticks
   let lastSweep = 0;         // lidar sweep tick
+  const storm = { at: Infinity, warned: false };   // hard mode dust storm (seconds into the turn)
 
   const hooks = {
     holding: false,
@@ -24,6 +25,7 @@ const Play = (() => {
       Sound.play('bump', k);
       Effects.burst(x, y, 'debris', ['#8A7A70', '#5E4E44', '#B0A090'], 8 + Math.round(k * 8));
     },
+    damageFactor: 1,
     damage: (amount) => {
       if (amount >= 1) Hud.popup(`-${Math.round(amount)}%`, Rover.state.x, Rover.state.y - 90, C.bad);
     },
@@ -32,9 +34,13 @@ const Play = (() => {
   // Build a fresh world and reset everything. Called at the start of the countdown
   // so the world can be shown behind the 3-2-1.
   function prepare() {
-    World.generate((Math.random() * 0x7fffffff) | 0);
+    World.generate((Math.random() * 0x7fffffff) | 0, Settings.hard);
     Rover.reset(World.data.spawn);
     if (Settings.hard) Rover.state.battery = CONFIG.BATTERY.START_HARD;
+    hooks.damageFactor = Settings.hard ? CONFIG.ROVER.DAMAGE_HARD : 1;
+    const S = CONFIG.STORM;
+    storm.at = Settings.hard ? S.START_MIN + Math.random() * (S.START_MAX - S.START_MIN) : Infinity;
+    storm.warned = false;
     Arm.reset();
     Hud.reset();
     Effects.reset();
@@ -59,7 +65,7 @@ const Play = (() => {
     Sound.play('go');
     if (Settings.hard) {
       // Lights out: one lidar sweep turns the world dark
-      Lidar.startWipe(CONFIG.LIDAR.WIPE_DURATION);
+      Lidar.startWipe(CONFIG.LIDAR.WIPE_DURATION, true);
       Sound.play('lightsOut');
     }
   }
@@ -95,6 +101,19 @@ const Play = (() => {
     Sound.setEngine(0, false);
     game.score = game.lastRun.total;
     game.setState('RESULTS');
+  }
+
+  // Hard mode: one dust storm per turn degrades the lidar for a few seconds
+  function updateStorm() {
+    const S = CONFIG.STORM;
+    const el = CONFIG.TURN_DURATION - timeLeft - storm.at;
+    if (el < 0) return;
+    if (!storm.warned) {
+      storm.warned = true;
+      Hud.banner(t('dustStorm'), t('dustStormSub'), 2.5);
+      Sound.play('storm');
+    }
+    Lidar.setDust(el < S.DURATION ? Math.min(1, el / S.FADE, (S.DURATION - el) / S.FADE) : 0);
   }
 
   function onDisconnect() {
@@ -172,6 +191,7 @@ const Play = (() => {
       Sound.play('highScore');
       return;
     }
+    updateStorm();
     Lidar.update(dt);
     Hud.update(dt);
     Effects.roverTrail(r, dt);
@@ -216,7 +236,7 @@ const Play = (() => {
     ctx.beginPath(); ctx.arc(Z.x, Z.y, Z.r, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
     // Three nested clips, so objects get clearer the closer they are
-    const R = CONFIG.LIDAR.REVEAL_RADIUS;
+    const R = CONFIG.LIDAR.REVEAL_RADIUS * (1 - 0.4 * Lidar.dust);
     for (const f of [1, 0.72, 0.45]) {
       ctx.save();
       ctx.beginPath();
@@ -268,6 +288,7 @@ const Play = (() => {
       target: Missions.target(Arm.state.held),
       time: game.time,
       hard: Settings.hard,
+      dust: Lidar.dust,
       meter: Missions.meter(),
     });
 

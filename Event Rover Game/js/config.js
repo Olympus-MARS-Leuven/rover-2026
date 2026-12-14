@@ -50,6 +50,13 @@ const CONFIG = {
     SMALL_ROCKS: 220,
     PEBBLES: 9000,
     SOLAR_PADS: 3,
+    // Hard mode: a denser map with boulder fields (gaps just wide enough for the rover)
+    CRATERS_HARD: 20,
+    ROCKS_HARD: 70,
+    BOULDER_FIELDS: 8,
+    FIELD_ROCKS: 7,        // rocks per field (fewer if they do not fit)
+    FIELD_SPREAD: 230,     // field radius
+    FIELD_GAP: 112,        // free space between two field rocks (rover is 96 wide)
     LANDER_RADIUS: 95,     // solid
     EDGE: 70,              // rover keeps this far from the world border
   },
@@ -92,6 +99,7 @@ const CONFIG = {
     DAMAGED_BELOW: 30,         // below this % the rover limps...
     DAMAGED_SPEED: 0.75,       // ...at this fraction of its speed
     INTEGRITY_BONUS: 50,       // per completed mission, × integrity
+    DAMAGE_HARD: 1.5,          // hard mode: every hit hurts more
   },
 
   ARM: {
@@ -172,6 +180,14 @@ const CONFIG = {
     FUSE_COLORS: ['#E8402C', '#3CD97A', '#3A8DFF', '#F5D547'],
   },
 
+  // Hard mode: one dust storm per turn that blinds the lidar
+  STORM: {
+    START_MIN: 25,             // seconds into the turn
+    START_MAX: 65,
+    DURATION: 14,
+    FADE: 2.5,                 // seconds to build up / die down
+  },
+
   BATTERY: {
     START: 80,                 // %
     START_HARD: 45,            // hard mode: you will need a solar pad
@@ -191,6 +207,10 @@ const CONFIG = {
     RAYS: 360,
     RANGE: 600,
     SWEEP_SPEED: 3.2,          // rad/s
+    SWEEP_SPEED_HARD: 3.6,     // hard mode: a point is only updated when the sweep passes (one turn ≈ 1.75 s)
+    DUST_RANGE_LOSS: 0.45,     // dust storm at full strength: range × (1 - this)
+    DUST_NOISE: 0.12,          // ...chance a ray returns a fake dust echo
+    DUST_DROPOUT: 0.35,        // ...chance a ray returns nothing (old point stays)
     DARKNESS: 0.93,
     DARKNESS_HARD: 1.0,        // hard mode: nothing visible but the lidar
     REVEAL_RADIUS: 240,        // hard mode: mission objects fade in this close to the rover

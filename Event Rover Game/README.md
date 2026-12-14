@@ -56,7 +56,12 @@ Few players finish all 4; finishing early gives a time bonus.
 **Hard mode** (MODE on the title screen, ×1.5): lidar only. The screen stays dark; rocks and crater rims appear as lidar
 dots, mission objects fade in only near the rover, solar pads and the drop zone stay faintly outlined.
 During the countdown the whole map is visible ("memorise the map"); at GO a lidar sweep turns the lights out.
-The battery starts at 45 %, so you will need a solar pad. The leaderboard shows H (hard) or N (normal).
+- Like a real spinning lidar, a point only updates when the sweep line passes over it, so obstacles show up late:
+  drive too fast and you hit rocks you have not seen yet.
+- More craters and rocks, plus boulder fields with gaps just wide enough for the rover.
+- One **dust storm** per turn: shorter lidar range, missing and fake points for ~14 s.
+- Damage ×1.5, and the battery starts at 45 %, so you will need a solar pad.
+The leaderboard shows H (hard) or N (normal). Too easy still? Lower `HARD_MULTIPLIER` in `js/config.js`.
 
 ## Staff tricks
 
@@ -84,7 +89,7 @@ js/world.js           map generation (terrain, rocks, craters, sand, solar pads,
 js/camera.js          follow camera + screen shake
 js/rover.js           Pegasus driving model, collisions, battery, integrity
 js/arm.js             robotic arm (IK), grab / release / press
-js/lidar.js           lidar view (hard mode + attract demo)
+js/lidar.js           lidar: scan point cloud + dust storm (hard mode), simple demo (attract)
 js/effects.js         wheel tracks, dust, debris / sparkle / confetti particles
 js/missions.js        the 4 missions (one fixed run per turn)
 js/hud.js             timer, score, battery, integrity, objective + arrow, signal meter, minimap

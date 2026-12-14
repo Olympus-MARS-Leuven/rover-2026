@@ -40,7 +40,7 @@ js/world.js         map generation: terrain, rocks, craters, sand, solar pads, l
 js/camera.js        follow camera + screen shake
 js/rover.js         Pegasus: 4-wheel steering, crab mode, battery, integrity, collisions
 js/arm.js           arm: inverse kinematics, grab / release / press
-js/lidar.js         lidar view (hard mode + attract demo)
+js/lidar.js         lidar: scan point cloud + dust storm (hard mode), simple demo (attract)
 js/effects.js       wheel tracks, dust, particles
 js/missions.js      the 4 missions, one fixed run per turn
 js/hud.js           timer, score, battery, integrity, objective, signal meter, minimap
@@ -97,7 +97,7 @@ Square and Triangle are not used (no lidar toggle, no arm mode: removed on purpo
 
 ### Integrity (damage)
 
-- Starts at 100 %. Hitting a rock costs up to 14 % (scales with impact speed); driving into a crater up to 5 %.
+- Starts at 100 %. Hitting a rock costs up to 14 % (scales with impact speed); driving into a crater up to 5 %. ×1.5 in hard mode.
 - Below 30 %: "DAMAGED – SLOW", speed ×0.75.
 - End of turn: integrity bonus = 50 per completed mission × integrity (so standing still earns nothing).
 
@@ -123,8 +123,14 @@ Final score = mission points + time bonus + integrity bonus, × 1.5 in hard mode
 
 ## 7. Hard mode (lidar only)
 
-Chosen on the title screen (MODE: NORMAL / HARD ×1.5). The world is visible behind the countdown; at GO a lidar sweep turns everything dark. Then only the lidar is visible: the rover casts 360 rays (like our RPLIDAR A3), drawing orange dots on rocks and crater rims and green dots on mission objects, with a rotating sweep line. Range 600 px, rays against circles only (fast).
-Mission objects (samples, fuses, panel colours, gates, search area) fade in near the rover (`LIDAR.REVEAL_RADIUS`). Solar pads and the drop zone stay faintly outlined. The minimap shows no terrain, only markers. Battery starts at 45 %. Leaderboard mode letter: H (hard) / N (normal).
+Chosen on the title screen (MODE: NORMAL / HARD ×1.5). Hard mode must really be harder, so the ×1.5 is earned:
+- **Lidar only.** The world is visible behind the countdown; at GO a lidar sweep turns everything dark. The rover has 360 rays (like our RPLIDAR A3): orange dots on rocks and crater rims, green dots on mission objects. Range 600 px, rays against circles only (fast).
+- **Realistic scan.** A ray is only measured when the rotating sweep line passes over it (one turn ≈ 1.75 s, `LIDAR.SWEEP_SPEED_HARD`). The point stays where it was seen in the world and fades until the next pass. So a new obstacle appears late: at full speed you can drive into a rock you have not "seen" yet. Slower driving = safer.
+- **Denser map.** 20 craters instead of 16, 70 scattered rocks instead of 50, plus 8 boulder fields with gaps just wide enough for the rover (`WORLD.*_HARD`, `BOULDER_FIELDS`). Every gap is either passable or clearly closed.
+- **Dust storm.** Once per turn (25–65 s in, 14 s long): "DUST STORM!" banner and wind sound. Lidar range drops by up to 45 %, rays drop out (old points stay) or return fake dust echoes, drifting dust is drawn, and objects only show up closer (`STORM`, `LIDAR.DUST_*`).
+- **Fragile rover.** Rock and crater damage ×1.5 (`ROVER.DAMAGE_HARD`), so the integrity bonus is harder to keep.
+- Mission objects (samples, fuses, panel colours, gates, search area) fade in near the rover (`LIDAR.REVEAL_RADIUS`). Solar pads (bolt sign) and the drop zone stay faintly outlined. The minimap shows no terrain, only markers. Battery starts at 45 %. Leaderboard mode letter: H (hard) / N (normal).
+- If hard mode still out-scores normal too easily, lower `HARD_MULTIPLIER` in `config.js`.
 
 ## 8. Screens and game flow
 
@@ -159,7 +165,7 @@ Chrome needs a key press/click before audio starts; `start-game.bat` passes `--a
 ## 12. Build history
 
 Milestones 1–8 (skeleton → driving → arm + sample return → missions → battery/lidar → screens → sound/polish → tuning) are done.
-Redesign after play-testing (done): expert arm mode removed, hard mode = lidar only, harder missions (probe search, gates with camera lock, fuse swap), fixed 4-mission run with time bonus, rover integrity.
+Redesign after play-testing (done): expert arm mode removed, hard mode = lidar only, harder missions (probe search, gates with camera lock, fuse swap), fixed 4-mission run with time bonus, rover integrity. Hard mode made really harder: realistic lidar scan, denser map with boulder fields, dust storm, ×1.5 damage.
 Test changes with a real PS4 controller before the event.
 
 ## 13. Event-day checklist (also in README.md)

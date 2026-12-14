@@ -94,8 +94,8 @@ const World = (() => {
     }
   }
 
-  function placeCraters() {
-    for (let tries = 0; tries < 600 && data.craters.length < WC.CRATERS; tries++) {
+  function placeCraters(count) {
+    for (let tries = 0; tries < 600 && data.craters.length < count; tries++) {
       const r = rr(70, 190);
       const x = rr(r + 100, W - r - 100), y = rr(r + 100, H - r - 100);
       if (nearBase(x, y, r + 80) || nearPad(x, y, r + 40)) continue;
@@ -137,14 +137,37 @@ const World = (() => {
     return { poly, tone };
   }
 
-  function placeRocks() {
-    for (let tries = 0; tries < 3000 && data.rocks.length < WC.ROCKS; tries++) {
+  // A rock at (x, y) if it fits; gap = free space to the other rocks
+  function tryRock(x, y, r, gap) {
+    if (x < r + 60 || y < r + 60 || x > W - r - 60 || y > H - r - 60) return false;
+    if (nearBase(x, y, r + 140) || nearPad(x, y, r + 60)) return false;
+    if (data.craters.some((c) => dist(x, y, c.x, c.y) < c.r + r + 20)) return false;
+    if (data.rocks.some((o) => dist(x, y, o.x, o.y) < o.r + r + gap)) return false;
+    data.rocks.push(Object.assign({ x, y, r, cr: r * 0.92 }, makeRockShape(r)));
+    return true;
+  }
+
+  // Hard mode: clusters of rocks with gaps just wide enough to squeeze through
+  function placeBoulderFields() {
+    for (let f = 0, tries = 0; f < WC.BOULDER_FIELDS && tries < 200; tries++) {
+      const cx = rr(400, W - 400), cy = rr(350, H - 350);
+      if (nearBase(cx, cy, WC.FIELD_SPREAD) || nearPad(cx, cy, WC.FIELD_SPREAD)) continue;
+      f++;
+      let placed = 0;
+      for (let k = 0; k < 80 && placed < WC.FIELD_ROCKS; k++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * WC.FIELD_SPREAD;
+        const r = 26 + rand() * 30;
+        if (tryRock(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, WC.FIELD_GAP)) placed++;
+      }
+    }
+  }
+
+  function placeRocks(hard) {
+    if (hard) placeBoulderFields();
+    const count = data.rocks.length + (hard ? WC.ROCKS_HARD : WC.ROCKS);
+    for (let tries = 0; tries < 3000 && data.rocks.length < count; tries++) {
       const r = 24 + Math.pow(rand(), 1.6) * 40;
-      const x = rr(r + 60, W - r - 60), y = rr(r + 60, H - r - 60);
-      if (nearBase(x, y, r + 140) || nearPad(x, y, r + 60)) continue;
-      if (data.craters.some((c) => dist(x, y, c.x, c.y) < c.r + r + 20)) continue;
-      if (data.rocks.some((o) => dist(x, y, o.x, o.y) < o.r + r + 110)) continue;
-      data.rocks.push(Object.assign({ x, y, r, cr: r * 0.92 }, makeRockShape(r)));
+      tryRock(rr(r + 60, W - r - 60), rr(r + 60, H - r - 60), r, hard ? 100 : 110);
     }
     for (let tries = 0; tries < 2000 && data.smallRocks.length < WC.SMALL_ROCKS; tries++) {
       const r = rr(4, 13);
@@ -372,14 +395,14 @@ const World = (() => {
   }
 
   // ---------- public ----------
-  function generate(seed) {
+  function generate(seed, hard = false) {
     rand = mulberry32(seed >>> 0);
     data.rocks = []; data.smallRocks = []; data.craters = []; data.sand = []; data.pads = [];
     placeLander();
     placePads();
-    placeCraters();
+    placeCraters(hard ? WC.CRATERS_HARD : WC.CRATERS);
     placeSand();
-    placeRocks();
+    placeRocks(hard);
     data.solids = data.rocks.map((r) => ({ x: r.x, y: r.y, r: r.cr }))
       .concat([{ x: data.lander.x, y: data.lander.y, r: data.lander.r }]);
     setExtraSolids([]);
