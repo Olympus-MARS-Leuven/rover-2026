@@ -122,12 +122,17 @@ class Controller:
                 return 0.0, 0.0
             self.state, self.started = "TURN", now
         if self.state == "TURN":
-            if front < p.clear_distance or not can_rotate:
+            # Leave enough lateral room to rotate again after moving forward.
+            blocked_exit = any(0 < x < p.clear_distance and abs(y) <= radius + 0.03
+                               for x, y in points)
+            if blocked_exit or not can_rotate:
                 if now - self.started >= p.max_turn_time:
                     return self.output("STUCK")
                 spin = self.sign * min(p.turn_speed, p.max_angular) if can_rotate else 0.0
                 return self.output("TURN", 0.0, spin)
-        if front <= p.stop_distance:
+        guard = any(0 < x <= p.stop_distance and y*y + max(0, x-0.04)**2 <= (radius+0.02)**2
+                    for x, y in points)
+        if front <= p.stop_distance or guard:
             # Compare free range across 18 five-degree sectors on each side.
             sectors = [[p.side_view]*18 for _ in range(2)]
             for x,y in points:

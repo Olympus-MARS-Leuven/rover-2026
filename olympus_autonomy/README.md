@@ -2,7 +2,7 @@
 
 ## Run the standalone demonstration
 
-Open rover_avoidance.py in a Python 3.8+ editor and run it. The standalone file distributed with this package contains the same controller and simulator as the package. Alternatively, in this directory run:
+From the package directory run
 
     python3 -m olympus_autonomy.demo
     python3 -m unittest discover -s test -v
@@ -12,6 +12,13 @@ Each row shows seconds, state, rover centre position (metres), forward speed (m/
 ## Change the scene
 
 Edit ROVER_HEIGHT, LIDAR_OFFSET_FROM_ROOF, BOX_HEIGHT or BOXES in the demo. Beam height equals rover height plus the signed roof offset. The demonstration assumes level ground and an upright box extending from the floor. Try changing BOX_HEIGHT from 0.55 to 0.35 with the default 0.40 m mount. The collision check still sees the physical box when the beam passes over it. In Gazebo and on Robotone, Tanya supplies the measured laser mount including z in the URDF. Changing the demonstration constants does not physically change a sensor mount or its TF.
+
+## Gazebo handoff for the CAD model
+
+1. In config/avoid.yaml replace the example half-width (0.16 m) and half-length (0.20 m) with the maximum lateral and longitudinal extents from base_link, including wheels and protrusions. For a centred footprint use half the full dimensions. Keep the margin separate.
+2. Set the measured laser pose in the URDF. Check the scan frame transforms to base_link and a box ahead appears at positive x. Confirm the controller accepts TwistStamped on /diff_drive_controller/cmd_vel and has only one command publisher.
+3. Review stop_distance from base_link against the front extent, braking distance and turning radius (half-diagonal plus margin). The controller checks 4 cm ahead with 2 cm extra clearance and requires 3 cm beyond the turning radius on each side before leaving TURN. These settings may reject narrow gaps.
+4. In isolated simulation, test one box, a narrow gap and loss of scans with the clock running. Then record 600 seconds in the boxes world. Log contacts, STUCK entries, resets and distance travelled from odometry. CAD-model results are pending.
 
 ## ROS 2 Jazzy
 

@@ -5,6 +5,22 @@ from olympus_autonomy.demo import simulate
 
 
 class AvoidanceTests(unittest.TestCase):
+    def test_keep_turning_room_on_approach(self):
+        c = Controller(Settings())
+        # Outside the straight corridor but close to the next swept circle.
+        self.assertEqual(c.tick(0, [(0.23, 0.25)], 0), (0, 0))
+        self.assertEqual(c.state, "STOP")
+
+    def test_turn_until_lateral_clearance(self):
+        c = Controller(Settings())
+        c.tick(0, [(0.4, 0)], 0)
+        v, w = c.tick(0.5, [(0.5, 0.30)], 0.5)
+        self.assertEqual(c.state, "TURN")
+        self.assertEqual(v, 0)
+        self.assertNotEqual(w, 0)
+        self.assertGreater(c.tick(0.6, [(0.5, 0.36)], 0.6)[0], 0)
+        self.assertEqual(c.state, "FOLLOW")
+
     def test_empty_and_bad_scans(self):
         def convert(values):
             return scan_points(values,0,0.1,0.2,12,(0,0,1,0,0,1),.8)
