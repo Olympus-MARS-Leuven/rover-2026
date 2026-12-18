@@ -38,7 +38,6 @@ class Avoider(Node):
         self.last_state = None
         self.last_status = -math.inf
         self.create_timer(1.0/rate,self.tick)
-        self.publish(0.,0.)
 
     def seconds(self):
         return self.get_clock().now().nanoseconds / 1e9
@@ -59,6 +58,8 @@ class Avoider(Node):
                                   msg.range_min,msg.range_max,transform,self.p.min_valid_fraction)
 
     def goal_cb(self,msg):
+        if not self.enabled:
+            return
         if self.stamped:
             stamp = Time.from_msg(msg.header.stamp).nanoseconds / 1e9
             if msg.header.frame_id != self.base:
@@ -69,18 +70,26 @@ class Avoider(Node):
             stamp,cmd = self.seconds(),msg
         self.goal = cmd.linear.x,cmd.angular.z,stamp
 
+    def disable(self):
+        # Release control after one final stop. Gazebo holds its last velocity.
+        if self.enabled:
+            self.publish(0., 0.)
+        self.enabled = False
+        self.goal = None
+        if self.control.state != "STUCK":
+            self.control.reset()
+
     def enable_cb(self,req,res):
-        self.enabled = req.data
-        if not self.enabled:
-            self.publish(0.,0.)
+        if req.data:
+            self.enabled = True
+        else:
+            self.disable()
         res.success,res.message = True, "enabled" if req.data else "disabled"
         return res
 
     def reset_cb(self,req,res):
+        self.disable()
         self.control.reset()
-        self.enabled = False
-        self.goal = None
-        self.publish(0.,0.)
         res.success,res.message = True,"Reset complete. Enable autonomy to resume."
         return res
 
@@ -96,7 +105,8 @@ class Avoider(Node):
     def tick(self):
         now = self.seconds()
         v,w = self.control.tick(now,self.points,self.scan_time,self.enabled,self.goal)
-        self.publish(v,w)
+        if self.enabled:
+            self.publish(v,w)
         state = self.control.state
         # SLOW is the speed-limited submode of the team's FOLLOW state.
         state = "FOLLOW" if state == "SLOW" else state
@@ -118,6 +128,6 @@ def main():
         pass
     finally:
         if rclpy.ok():
-            node.publish(0.,0.)
+            node.disable()
         node.destroy_node()
         rclpy.try_shutdown()

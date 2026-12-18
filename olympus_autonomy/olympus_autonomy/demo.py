@@ -38,7 +38,7 @@ def touches(x, y, yaw, box, p):
 
 
 def simulate(height, boxes, verbose=True):
-    p = Settings()
+    p = Settings(explore=True)
     controller = Controller(p)
     x = y = yaw = 0.0
     path = [(x,y)]

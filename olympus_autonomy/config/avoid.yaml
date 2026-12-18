@@ -21,6 +21,7 @@ obstacle_avoider:
     pid_reference: 0.35
     min_valid_fraction: 0.8
     side_view: 1.5
+    explore: false
     enabled: false
     stamped: true
     rate: 20.0

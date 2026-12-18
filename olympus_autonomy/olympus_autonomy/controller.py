@@ -26,6 +26,7 @@ class Settings:
     pid_reference: float = 0.35
     min_valid_fraction: float = 0.8
     side_view: float = 1.5
+    explore: bool = False
 
     def __post_init__(self):
         if any(not math.isfinite(v) or v < 0 for v in vars(self).values()):
@@ -104,12 +105,24 @@ class Controller:
         if (not enabled or points is None or stamp is None or dt < 0
                 or not 0 <= now - stamp < p.scan_timeout):
             return self.output("IDLE")
+        # Exploration is only for a standalone session without a goal source.
+        # A stale, future or invalid timestamp must never trigger exploration.
+        if goal is None:
+            if not p.explore:
+                return self.output("IDLE")
+        elif not 0 <= now - goal[2] < p.goal_timeout:
+            return self.output("IDLE")
+
+        # Already transformed into the rover frame. Preserve the boundary and
+        # safety margin so nearby external obstacles still block rotation.
+        points = [(x, y) for x, y in points
+                  if abs(x) >= p.robot_half_length or abs(y) >= p.robot_half_width]
         width = p.robot_half_width + p.margin
         front = min((x for x,y in points if x > 0 and abs(y) <= width), default=math.inf)
         radius = math.hypot(p.robot_half_length, p.robot_half_width) + p.margin
         can_rotate = all(x*x + y*y > radius*radius for x,y in points)
         v, w = min(p.max_linear, p.cruise_speed), 0.0
-        if goal is not None and 0 <= now - goal[2] < p.goal_timeout:
+        if goal is not None:
             v, w = goal[:2]
             if not math.isfinite(v) or not math.isfinite(w) or v < 0:
                 return self.output("IDLE")

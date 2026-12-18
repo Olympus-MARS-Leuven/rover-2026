@@ -6,13 +6,13 @@ from olympus_autonomy.demo import simulate
 
 class AvoidanceTests(unittest.TestCase):
     def test_keep_turning_room_on_approach(self):
-        c = Controller(Settings())
+        c = Controller(Settings(explore=True))
         # Outside the straight corridor but close to the next swept circle.
         self.assertEqual(c.tick(0, [(0.23, 0.25)], 0), (0, 0))
         self.assertEqual(c.state, "STOP")
 
     def test_turn_until_lateral_clearance(self):
-        c = Controller(Settings())
+        c = Controller(Settings(explore=True))
         c.tick(0, [(0.4, 0)], 0)
         v, w = c.tick(0.5, [(0.5, 0.30)], 0.5)
         self.assertEqual(c.state, "TURN")
@@ -31,7 +31,7 @@ class AvoidanceTests(unittest.TestCase):
 
 
     def check_stop_pause_and_turn(self,side,sign):
-        c = Controller(Settings())
+        c = Controller(Settings(explore=True))
         points = [(.40,0),(.1,side)]
         assert c.tick(0,points,0,goal=(.25,0.,0)) == (0,0)
         assert c.state == "STOP"
@@ -41,17 +41,17 @@ class AvoidanceTests(unittest.TestCase):
 
 
     def test_stale_and_footprint(self):
-        c = Controller(Settings())
+        c = Controller(Settings(explore=True))
         assert c.tick(0,[(.3,.22)],0) == (.15,0)
         assert c.tick(1,[],0) == (0,0)
         assert c.tick(2,None,2) == (0,0)
         assert c.tick(3,[],3,False) == (0,0)
         assert c.tick(4,[],4,goal=(0.,0.,4)) == (0,0)
-        assert c.tick(5,[],5,goal=(0.,0.,4)) == (.15,0)
+        assert c.tick(5,[],5,goal=(0.,0.,4)) == (0,0)
 
 
     def test_sweep_stuck_and_reset(self):
-        c = Controller(Settings())
+        c = Controller(Settings(explore=True))
         for t in (0,.5,10.6):
             assert c.tick(t,[(.25,0)],t) == (0,0)
         assert c.state == "STUCK"
@@ -61,7 +61,7 @@ class AvoidanceTests(unittest.TestCase):
 
 
     def test_pid(self):
-        c = Controller(Settings())
+        c = Controller(Settings(explore=True))
         assert c.slow_speed(.65,.15,0) == 0
         assert 0 < c.slow_speed(.60,.15,.05) < .15
         for _ in range(500):

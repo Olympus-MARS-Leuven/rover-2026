@@ -1,5 +1,11 @@
 # Robotone lidar obstacle avoidance
 
+## What works / what’s still open
+
+- **Works offline.** The controller stops on missing or expired goals by default. It ignores returns strictly inside the physical footprint after transformation, retaining the edges and safety margin. Disabled timers publish status only. An enabled-to-disabled transition issues one stop before releasing control. The demo opts into exploration.
+- **Tested.** 16 avoidance tests (including a mocked ROS adapter), 12 vision tests and an offline marker-to-avoidance check passed. A 600 s Python exploration trial covered 72.77 m with 34 turns, no model overlaps and no STUCK entries in one layout.
+- **Open.** Run the combined launch with Tanya’s CAD geometry, verify the real scan transform and replay a Pi 5 bag. Agree on the motor input type, manual priority, watchdog and command multiplexer before a hardware run. No live ROS or hardware result is claimed here.
+
 ## Run the standalone demonstration
 
 From the package directory run
@@ -16,7 +22,7 @@ Edit ROVER_HEIGHT, LIDAR_OFFSET_FROM_ROOF, BOX_HEIGHT or BOXES in the demo. Beam
 ## Gazebo handoff for the CAD model
 
 1. In config/avoid.yaml replace the example half-width (0.16 m) and half-length (0.20 m) with the maximum lateral and longitudinal extents from base_link, including wheels and protrusions. For a centred footprint use half the full dimensions. Keep the margin separate.
-2. Set the measured laser pose in the URDF. Check the scan frame transforms to base_link and a box ahead appears at positive x. Confirm the controller accepts TwistStamped on /diff_drive_controller/cmd_vel and has only one command publisher.
+2. Set the measured laser pose in the URDF. Check the scan frame transforms to base_link and a box ahead appears at positive x. Check the controller topic and type against the chosen launch below. Use only one drive publisher.
 3. Review stop_distance from base_link against the front extent, braking distance and turning radius (half-diagonal plus margin). The controller checks 4 cm ahead with 2 cm extra clearance and requires 3 cm beyond the turning radius on each side before leaving TURN. These settings may reject narrow gaps.
 4. In isolated simulation, test one box, a narrow gap and loss of scans with the clock running. Then record 600 seconds in the boxes world. Log contacts, STUCK entries, resets and distance travelled from odometry. CAD-model results are pending.
 
@@ -31,24 +37,59 @@ Use the team's agreed package layout and review drive/scripts/cmd_vel_to_motors.
     colcon test --packages-select olympus_autonomy
     colcon test-result --verbose
 
-For a detached lidar test use ros2 run olympus_autonomy obstacle_avoider. Play only /scan and required TF topics from the recording with ros2 bag play BAG --clock --topics /scan /tf /tf_static and start the node with --ros-args -p use_sim_time:=true. Monitor /cmd_vel_out and /autonomy/state. For live lidar use the node's normal clock. The node starts disabled.
+## Irina’s marker simulation
 
-For Gazebo, start Tanya's simulated robot, controller, TF publisher and scan/clock bridges first. Set domain 7 in every terminal. Launch the avoider with:
+Use the new drive/sim/avoid_marker.launch.py on the avoidance branch. It includes the existing computer_vision launch, adds a GPU lidar to a temporary model and supplies the same mount to TF. Leave the original vision launch unchanged. Run only the combined launch. The original launch alone bypasses avoidance.
 
-    ros2 launch olympus_autonomy avoid.launch.py use_sim:=true
+From the avoidance repository root with Jazzy and the built package sourced, create a separate vision checkout once. Skip the worktree command if that checkout already exists. The tested vision revision is fc59370.
+
+    export ROS_DOMAIN_ID=7 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_PARTITION=olympus_marker_test
+    git fetch origin computer_vision
+    git worktree add --detach ../rover-vision fc59370db2e00d02b7af66ac5f0c665fd4596825
+    VISION="$(realpath ../rover-vision/drive/sim)"
+    python3 "$VISION/make_landmarks.py"
+    python3 "$VISION/make_test_rover.py"
+    python3 drive/sim/check_avoid_marker.py "$VISION"
+    ros2 launch drive/sim/avoid_marker.launch.py vision_sim:="$VISION" rover_urdf:="$HOME/olympus_ws/sim_models/test_rover/test_rover.urdf" robot_half_length:=0.30 robot_half_width:=0.26
+
+The dimensions above include the stand-in wheels. For Tanya’s model pass her plain URDF and measured extents about base_footprint. Set laser_x, laser_y, laser_z and laser_yaw relative to that frame. Defaults are 0, 0, 0.40 m and 0 rad. The example stop_distance is 0.55 m. Review the camera pose too. Run one instance at a time because the included launch uses a shared temporary camera file. Requires the vision dependencies, ros_gz_sim, ros_gz_bridge, tf2_ros and Gazebo sensors.
+
+In another sourced terminal on domain 7 with the same discovery settings, verify /scan, the laser transform and one publisher on the simulated drive input. Then enable in simulation.
+
+    ros2 topic echo /scan --once --field header
+    ros2 run tf2_ros tf2_echo base_footprint laser
+    # Stop tf2_echo with Ctrl+C before continuing.
+    ros2 topic info /model/rover/cmd_vel --verbose
     ros2 service call /obstacle_avoider/enable std_srvs/srv/SetBool "{data: true}"
     ros2 topic echo /autonomy/state
 
-For simulated or real hardware, enable only after confirming the driver/controller, scan, TF, geometry and output remap. A reset of STUCK disables autonomy until enabled again:
+The follower sends Twist on /cmd_vel_goal. Only the avoider sends Twist to /model/rover/cmd_vel. Terminate follow_marker while approaching and check zero velocity within goal_timeout plus a timer period. Disable with data: false and verify no subsequent velocity samples. The publisher can still appear in topic info. A process crash cannot send a final stop, so the real drive needs its own watchdog.
 
-    ros2 service call /obstacle_avoider/reset std_srvs/srv/Trigger "{}"
+## Other setups
 
-Real Robotone uses domain 42 and use_sim:=false. Match stamped:=true on the motor bridge. The launch file remaps the output to /diff_drive_controller/cmd_vel in sim or /cmd_vel on Robotone. Confirm the drivetrain can execute a zero-forward-speed turn. Retain the drive watchdog, perform the team's recorded-scan and Gazebo tests before hardware, then use wheels raised and supervised half-speed floor trials. Do not mix real and simulated publishers on the same domain.
+The separate avoid.launch.py defaults to TwistStamped on /diff_drive_controller/cmd_vel in simulation. On hardware use_sim:=false isolates output on /autonomy/cmd_vel pending arbitration. This changes the previous direct hardware remap. The gamepad uses Twist. Agree with Tanya on a single type and a single owner of /cmd_vel. A possible arrangement uses separate manual and autonomous Twist inputs to twist_mux, manual priority and a compatible motor bridge. No mux is installed here. Keep domain 42 separate from simulation. Reset STUCK via /obstacle_avoider/reset (std_srvs/srv/Trigger), then re-enable.
+
+## Pi 5 scan capture and detached replay
+
+With the rover stationary and motor power disconnected, start the real lidar and its measured TF on the Pi. Confirm /scan has data. Record about 25 seconds with an initially clear view, then a box in front, left and right, then clear again. Note the box positions and mount. Send the entire bag directory with metadata.yaml.
+
+    ros2 bag record -o pi5_lidar /scan /tf /tf_static
+    # Ctrl+C to finish
+    ros2 bag info pi5_lidar
+
+On an isolated computer with no motor bridge, use ROS_DOMAIN_ID=7 and ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST in every sourced terminal. Verify the bag contains the transform from base_link to the scan frame, or supply the measured static TF separately. Use the measured footprint in the config. Run these in separate terminals, starting playback last.
+
+    ros2 run olympus_autonomy obstacle_avoider --ros-args --params-file "$(ros2 pkg prefix --share olympus_autonomy)/config/avoid.yaml" -p use_sim_time:=true -p enabled:=true -p explore:=true -r /cmd_vel_out:=/review/avoid_cmd
+    ros2 topic echo /review/avoid_cmd
+    ros2 topic echo /autonomy/state
+    ros2 bag play pi5_lidar --clock --topics /scan /tf /tf_static
+
+Exploration here supplies motion requests for a detached scan test only. Check forward requests in clear space, stopping at a blocking obstacle and absence of false stops from internal returns. A stationary scan cannot show a successful physical turn. Test scan timeout separately with the clock still advancing. Ending bag playback can freeze simulated time.
 
 ## Interface and tuning
 
 - /scan is LaserScan, sensor-data QoS. The adapter uses TF from the scan frame to base_link at the scan stamp. Positive infinity means no hit. Invalid beams are discarded. Missing TF, stale scans or too few usable beams stop motion. Scan quality assumes a full 360-degree sensor. Local blind or occluded sectors still matter.
-- /cmd_vel_goal is optional TwistStamped (base_link) or Twist when stamped=false. A fresh zero goal holds still. An expired goal selects explore, per the brief. Reverse requests stop the base. Forward-plus-yaw goals receive a conservative arc check.
+- /cmd_vel_goal accepts TwistStamped (base_link) or Twist when stamped=false. A fresh zero goal holds still. Missing goals stop by default. Set explore:=true at launch for standalone exploration before the first goal. Once a goal arrives, expiry stops motion even in explore mode. Disable clears the goal and starts a new session on re-enable. Reverse requests stop the base. Forward-plus-yaw goals receive a conservative arc check.
 - /cmd_vel_out uses the selected type at the configured rate. /autonomy/state publishes on change and once per second. FOLLOW includes a speed-limited submode printed as SLOW in the demo.
 - config/avoid.yaml contains starting parameters. cruise_speed and max_linear are m/s. turn_speed and max_angular are rad/s. stop_distance, slow_distance, clear_distance, pid_reference and side_view are metres from the base origin. robot_half_length, robot_half_width and margin are metres. Replace the example symmetric footprint with measurements before driving. scan_timeout, goal_timeout, stop_pause and max_turn_time are seconds. rate is Hz. min_valid_fraction is from zero to one. kp, ki and kd act on a distance error in metres to produce a speed in m/s. integral_limit bounds the accumulated error in metre-seconds. enabled controls startup, base_frame names the body frame, and stamped selects both command message types.
 - PID acts only in the slow zone. The STOP rule always commands zero when the stop threshold is reached. The turn direction stays fixed until clear or timeout. If a corner would sweep into an observed point the rover holds still, then latches STUCK on timeout. A blocked or stale sensor is not evidence that the scene is clear.
